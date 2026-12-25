@@ -30,6 +30,8 @@ npm run en-ligne
 La commande ouvre la connexion à Cloudflare, crée les secrets, construit l'appli et la publie. Elle affiche le code d'installation : créer le compte parent juste après.
 La relancer publie les mises à jour, sans toucher aux secrets.
 
+Sans ordinateur : importer le dépôt dans Cloudflare (Workers & Pages), nommer le Worker `papotine`, laisser la commande de build vide et mettre `npm run en-ligne` comme commande de déploiement. Le code d'installation s'affiche dans le journal du premier déploiement. Ensuite, chaque envoi sur `main` met l'appli à jour.
+
 Garder `.prod.vars` dans un gestionnaire de mots de passe, puis l'effacer du disque. **Sans le `POIVRE`, plus aucun mot de passe ne fonctionne.**
 
 Offre gratuite de Cloudflare : 1 Go pour toute la base, photos et vidéos comprises, et 10 000 « neurones » d'IA par jour.
