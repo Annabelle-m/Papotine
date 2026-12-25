@@ -22,3 +22,12 @@ export async function activerNotif() {
 export async function couperNotif() { await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe(); await appel('DELETE', '/push') }
 /** À l'ouverture : l'abonnement suit la personne connectée sur cet appareil. */
 export async function reprendreNotif() { try { if ((await etatNotif()) !== 'actives') return; const a = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (a) await donner(a) } catch { /* sans gravité */ } }
+
+/** Le petit rond rouge sur l'icône de l'écran d'accueil. Une discussion lue retire aussi sa notification (et donc le point sur Android). */
+export async function pastille(nonLus: number, encore: string[] = []) {
+  try {
+    if ('setAppBadge' in navigator) await (nonLus ? navigator.setAppBadge(nonLus) : navigator.clearAppBadge())
+    const reg = await navigator.serviceWorker?.getRegistration()
+    for (const n of (await reg?.getNotifications()) ?? []) if (n.tag.startsWith('message#discussion-') && !encore.some((c) => n.tag.endsWith(c))) n.close()
+  } catch { /* sans gravité */ }
+}

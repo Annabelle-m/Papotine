@@ -10,10 +10,11 @@ export function VisageConv({ e, c, taille }: { e: Etat; c: Conv; taille?: 'p' })
 const resume = (e: Etat, c: Conv) => {
   const m = c.dernier; if (!m) return 'Dis bonjour !'
   const qui = c.type === 'groupe' || !c.dedans ? (m.auteur === e.moi.id ? 'Moi' : quoi(e, m.auteur).prenom) + ' : ' : ''
+  if (m.supprime) return qui + 'Message supprimé'
   return qui + (m.media ? (m.media.genre === 'video' ? 'Vidéo ' : 'Photo ') + (m.etat === 'attente' ? '(en attente) ' : m.etat === 'refuse' ? '(refusée) ' : '') : '') + m.texte
 }
-export function ListeConv({ e, liste, ouvrir, choisie }: { e: Etat; liste: Conv[]; ouvrir: (id: string) => void; choisie?: string }) {
-  if (!liste.length) return <p className="vide">Pas encore de discussion.</p>
+export function ListeConv({ e, liste, ouvrir, choisie, vide = true }: { vide?: boolean; e: Etat; liste: Conv[]; ouvrir: (id: string) => void; choisie?: string }) {
+  if (!liste.length) return vide && <p className="vide">Pas encore de discussion.</p>
   return <>{[...liste].sort((a, b) => (b.dernier?.cree ?? b.cree) - (a.dernier?.cree ?? a.cree)).map((c) => (
     <button key={c.id} className="li" aria-current={c.id === choisie || undefined} onClick={() => ouvrir(c.id)}><VisageConv e={e} c={c} /><div><b>{nomConv(e, c)}</b><p>{resume(e, c)}</p></div><span className="h">{c.dernier && heure(c.dernier.cree)}{c.nonLus > 0 && <span className="pt">{c.nonLus}</span>}</span></button>
   ))}</>

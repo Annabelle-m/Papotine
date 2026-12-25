@@ -62,9 +62,10 @@ Tout vit dans un seul « Durable Object » Cloudflare, limité à l'Union europ�
 ## Tailles d'écran
 
 - **Téléphone** : un écran à la fois, menu en bas.
-- **Tablette, téléphone couché, ordinateur** (dès 740 px) : liste à gauche, contenu à droite, menu sur le côté, textes de l'enfant plus grands.
+- **Tablette, côté enfant** (dès 740 px) : toujours un écran à la fois. Un grand visage par personne permise, un bouton « Retour » écrit en entier, le menu en bas.
+- **Tablette et ordinateur, côté parent** (dès 740 px) : la liste et la discussion côte à côte, les autres pages en cartes. Dès 1000 px, le menu passe à gauche.
 
-Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et la fin de `src/client/style.css`.
+Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et dans `src/client/style.css` (« Téléphone, tablette, ordinateur »).
 
 ## La voix
 
@@ -75,10 +76,11 @@ Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour 
 ## Ce qui protège l'enfant
 
 - **Contacts.** L'enfant n'a aucune route pour ajouter ou accepter quelqu'un. Un parent envoie un lien (une seule utilisation, 2 jours), puis confirme la personne. Entre deux enfants, les deux familles doivent accepter. Une personne bloquée est coupée tout de suite, groupes compris.
-- **Entrée.** Les 3 images ne marchent que sur un appareil associé par un parent, retirable à distance. Après 5 erreurs il faut attendre, de plus en plus longtemps, et les parents sont prévenus. L'appli se referme après une heure sans activité.
+- **Entrée.** Les 3 images ne marchent que sur un appareil associé par un parent, retirable à distance. Après 5 erreurs il faut attendre, de plus en plus longtemps, et les parents sont prévenus. L'appli se referme après 30 minutes sans activité, chez les parents aussi (`src/partage/session.ts`). Les notifications continuent, sans citer de message.
 - **Code parent.** Seul un parent peut le changer, avec son mot de passe. Il ouvre la messagerie si l'enfant oublie ses images.
 - **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui. Une photo refusée est effacée. La position GPS est retirée par le serveur.
 - **Mots.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.
+- **Messages modifiés ou supprimés.** Chacun ne touche qu'aux siens. Un message supprimé disparaît pour tout le monde, sauf pour les parents des enfants de la discussion, qui relisent aussi les anciennes versions. L'appli le dit dans chaque discussion.
 - **Notifications.** Elles ne citent jamais un message, car elles s'affichent sur un écran verrouillé.
 - **IA.** Coupée au départ. Si un parent l'active, le texte tapé est envoyé à Cloudflare sans le nom de l'enfant.
 - **Compte.** Pas d'inscription libre. Mots de passe hachés avec un « poivre » gardé hors de la base. Session illisible par le JavaScript, refus des autres sites, aucun script extérieur.

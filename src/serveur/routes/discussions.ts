@@ -18,6 +18,14 @@ function convPourEcrire(c: Coeur, d: Demande): Conv {
   return conv
 }
 
+/** On ne touche qu'à ses propres messages, et une seule fois après une suppression. */
+function monMessage(c: Coeur, d: Demande): { m: Message; conv: Conv } {
+  const m = c.r.un<Message>('SELECT * FROM messages WHERE id = ? AND auteur = ? AND supprime IS NULL', Number(d.p.id) || 0, d.moi.id)
+  if (!m) return introuvable()
+  c.debit('msg:' + d.moi.id, 40)
+  return { m, conv: c.r.exigerConv(d.moi.id, m.conv_id) }
+}
+
 /** Le seul endroit où un message entre dans la base. */
 function deposer(c: Coeur, d: Demande, conv: Conv, txt: string, media: string | null) {
   const { r } = c, moi = d.moi
@@ -33,13 +41,18 @@ function deposer(c: Coeur, d: Demande, conv: Conv, txt: string, media: string | 
 }
 const genreMedia = (c: Coeur, m: string | null) => (m ? c.r.un<{ genre: string }>('SELECT genre FROM medias WHERE id = ?', m)?.genre : undefined)
 
+/** Mots surveillés : alertes aux parents, puis tous ceux qui suivent la discussion se mettent à jour. */
+function prevenirParents(c: Coeur, m: Message, enfants: string[]) {
+  const alertes = c.r.alerter(m, enfants)
+  c.rafraichir(suiveurs(c, m.conv_id), m.conv_id)
+  c.notifier(alertes, { titre: 'Mot repéré', texte: `Un mot surveillé est apparu dans une discussion avec ${c.r.personne(m.auteur)!.prenom}.`, vers: '#alertes', genre: 'alerte' })
+}
+
 /** Un message part vraiment : alertes aux parents, puis « nouveau message » à ceux qui le reçoivent. */
 function diffuser(c: Coeur, m: Message, enfants: string[]) {
   const { r } = c, exclus = JSON.parse(m.exclus) as string[], prenom = r.personne(m.auteur)!.prenom
-  const alertes = r.alerter(m, enfants)
-  c.rafraichir(suiveurs(c, m.conv_id), m.conv_id)
+  prevenirParents(c, m, enfants)
   // Pas de texte dans la notification : elle s'affiche sur un écran verrouillé
-  c.notifier(alertes, { titre: 'Mot repéré', texte: `Un mot surveillé est apparu dans une discussion avec ${prenom}.`, vers: '#alertes', genre: 'alerte' })
   c.notifier(r.membres(m.conv_id).filter((x) => x !== m.auteur && !exclus.includes(x)), { titre: prenom, texte: m.media_id ? (genreMedia(c, m.media_id) === 'video' ? "t'a envoyé une vidéo" : "t'a envoyé une photo") : "t'a écrit un message", vers: '#discussion-' + m.conv_id, genre: 'message' })
 }
 
@@ -116,8 +129,30 @@ export const discussions: Route[] = [
     if (c.r.faire('UPDATE membres SET lu = ? WHERE conv_id = ? AND personne_id = ? AND lu < ?', entier(d.corps.id, 0, Number.MAX_SAFE_INTEGER, 0), d.p.id, d.moi.id, entier(d.corps.id, 0, Number.MAX_SAFE_INTEGER, 0))) c.rafraichir([d.moi.id])
   }],
 
+  // Modifier : le nouveau texte repasse par le filtre, l'ancien est gardé pour les parents
+  ['PATCH', '/api/messages/:id', 'connecte', (c, d) => {
+    const { m, conv } = monMessage(c, d), txt = texte(d.corps, 'texte', MAX_TEXTE, 'Ton message')
+    if (!peutEcrire(c, d.moi, conv)) refuser(403, 'Cette discussion est en pause.')
+    if (m.etat !== 'ok' || !m.texte) refuser(400, 'Ce message ne peut pas être modifié.')
+    if (txt === m.texte || txt === m.masque) return vueMessage(c, m, d.moi)
+    // Une personne bloquée depuis ne doit pas lire le nouveau texte
+    const exclus = [...new Set([...(JSON.parse(m.exclus) as string[]), ...c.r.exclusDe(d.moi.id, conv.id)])]
+    const neuf = c.ensemble(() => {
+      c.r.faire('INSERT INTO versions (message_id, texte, masque, cree) VALUES (?, ?, ?, ?)', m.id, m.texte, m.masque, m.modifie ?? m.cree)
+      return c.r.un<Message>('UPDATE messages SET texte = ?, masque = ?, exclus = ?, modifie = ? WHERE id = ? RETURNING *', txt, c.r.masque(conv.id, txt), JSON.stringify(exclus), maintenant(), m.id)!
+    })
+    prevenirParents(c, neuf, c.r.enfantsDe(conv.id).filter((e) => !exclus.includes(e)))
+    return vueMessage(c, neuf, d.moi)
+  }],
+  // Supprimer : caché pour tout le monde, sauf pour les parents des enfants présents
+  ['DELETE', '/api/messages/:id', 'connecte', (c, d) => {
+    const { m, conv } = monMessage(c, d)
+    c.r.faire('UPDATE messages SET supprime = ? WHERE id = ?', maintenant(), m.id)
+    c.rafraichir(suiveurs(c, conv.id), conv.id)
+  }],
+
   ['POST', '/api/messages/:id/decision', 'adulte', (c, d) => {
-    const m = c.r.un<Message>("SELECT * FROM messages WHERE id = ? AND etat = 'attente'", Number(d.p.id) || 0)
+    const m = c.r.un<Message>("SELECT * FROM messages WHERE id = ? AND etat = 'attente' AND supprime IS NULL", Number(d.p.id) || 0)
     if (!m || !c.r.estResponsable(d.moi.id, m.auteur)) return introuvable()
     const enfant = c.r.personne(m.auteur)!, quoi = genreMedia(c, m.media_id) === 'video' ? 'vidéo' : 'photo'
     if (d.corps.oui === true) {
@@ -137,7 +172,7 @@ export const discussions: Route[] = [
 
   ['GET', '/api/medias/:id', 'connecte', (c, d) => {
     const m = c.r.un<Message>('SELECT * FROM messages WHERE media_id = ?', d.p.id), f = c.r.un<{ mime: string; taille: number }>('SELECT mime, taille FROM medias WHERE id = ?', d.p.id)
-    if (!m || !f || !c.r.voit(d.moi.id, m.conv_id) || !c.r.visible(m, d.moi.id)) return introuvable()
+    if (!m || !f || !c.r.voit(d.moi.id, m.conv_id) || !c.r.visible(m, d.moi.id) || (m.supprime && !c.r.historique(d.moi.id, m))) return introuvable()
     // Les vidéos se lisent par morceaux (indispensable sur iPhone et iPad)
     const plage = /^bytes=(\d*)-(\d*)$/.exec(d.req.headers.get('range') ?? '')
     let de = 0, a = f.taille - 1

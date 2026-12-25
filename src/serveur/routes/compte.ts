@@ -1,6 +1,6 @@
 import { HEURE, MIN, entier, introuvable, json, maintenant, id, refuser, texte } from '../outils.ts'
 import { codeLisible, egalTexte, empreinte, hacher, temoin, verifier, verifierForce } from '../securite.ts'
-import { DUREE_OUVERTURE, type Coeur, type Demande, type Route } from '../coeur.ts'
+import { type Coeur, type Demande, type Route } from '../coeur.ts'
 import { IMAGES, NB_IMAGES } from '../../partage/images.ts'
 import { pointValide } from '../push.ts'
 
@@ -31,8 +31,9 @@ async function essayer(c: Coeur, d: Demande, cle: string, seuil: number, attente
 export const compte: Route[] = [
   ['GET', '/api/moi', 'visiteur', (c, d) => {
     if (!d.session) return { role: 'visiteur', installe: !!c.r.un('SELECT 1 FROM identifiants') }
-    if (d.session.genre === 'adulte') return { role: 'adulte' }
-    return { role: 'enfant', ouvert: d.session.ouvert_jusqua > maintenant() && d.moi.etat === 'actif', pause: d.moi.etat === 'pause', prenom: d.moi.prenom, avatar: d.moi.avatar }
+    const ouvert = d.session.ouvert_jusqua > maintenant()
+    if (d.session.genre === 'adulte') return { role: 'adulte', ouvert, prenom: d.moi.prenom, avatar: d.moi.avatar }
+    return { role: 'enfant', ouvert: ouvert && d.moi.etat === 'actif', pause: d.moi.etat === 'pause', prenom: c.r.pseudo(d.moi), avatar: d.moi.avatar }
   }],
 
   // Pas d'inscription libre : il faut le code d'installation (premier compte) ou l'invitation d'un parent
@@ -71,7 +72,13 @@ export const compte: Route[] = [
     c.reussir(...k, `ce:${mail}`)
     return c.ouvrirSession({ ...d, session: undefined as never }, 'adulte', l!.personne_id, { secours: mettreEnForme(secours) })
   }],
-  ['POST', '/api/deconnexion', 'adulte', (c, d) => { c.fermerSessions('jeton = ?', d.session.jeton); return json({ ok: true }, 200, { 'set-cookie': temoin('', 0) }) }],
+  // « Me déconnecter » et l'inactivité verrouillent : l'appareil garde ses notifications, qui ne citent jamais un message
+  ['POST', '/api/compte/fermer', 'compte', (c, d) => c.verrouiller(d.session)],
+  ['POST', '/api/compte/ouvrir', 'compte', async (c, d) => { await confirmerMdp(c, d); c.deverrouiller(d.session) }],
+  // Envoyé quand quelqu'un touche l'écran : recevoir un message ne compte pas comme une activité
+  ['POST', '/api/actif', 'connecte', (c, d) => c.deverrouiller(d.session)],
+  // Oublier le compte sur cet appareil : là, plus de notifications
+  ['POST', '/api/deconnexion', 'compte', (c, d) => { c.fermerSessions('jeton = ?', d.session.jeton); return json({ ok: true }, 200, { 'set-cookie': temoin('', 0) }) }],
   ['POST', '/api/deconnexion-partout', 'adulte', (c, d) => { c.fermerSessions("personne_id = ? AND genre = 'adulte' AND jeton <> ?", d.moi.id, d.session.jeton) }],
   ['PATCH', '/api/profil', 'adulte', (c, d) => { c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(d.corps, 'prenom', 24, 'Le prénom'), entier(d.corps.avatar, 0, 7, d.moi.avatar), d.moi.id) }],
   ['POST', '/api/mot-de-passe', 'adulte', async (c, d) => {
@@ -111,9 +118,14 @@ export const compte: Route[] = [
     if (d.corps.code !== undefined) await essayer(c, d, 'cp:' + d.moi.id, 5, 5 * MIN, String(d.corps.code).slice(0, 40), e.code_parent, 'le code parent')
     else await essayer(c, d, 'im:' + d.moi.id, 5, MIN, lireImages(d.corps.images), e.images, 'les images')
     if (d.corps.code !== undefined) c.reussir('im:' + d.moi.id)
-    c.r.faire('UPDATE sessions SET ouvert_jusqua = ? WHERE jeton = ?', maintenant() + DUREE_OUVERTURE, d.session.jeton)
+    c.deverrouiller(d.session)
   }],
-  ['POST', '/api/appareil/fermer', 'appareil', (c, d) => { c.r.faire('UPDATE sessions SET ouvert_jusqua = 0 WHERE jeton = ?', d.session.jeton); c.fermerDirect(d.session.sid) }],
+  ['POST', '/api/appareil/fermer', 'appareil', (c, d) => c.verrouiller(d.session)],
+  // Le pseudo ne s'affiche que sur l'écran de l'enfant : les autres voient toujours le prénom choisi par ses parents
+  ['POST', '/api/enfant/pseudo', 'enfant', (c, d) => {
+    const t = texte(d.corps, 'pseudo', 24, 'Ton pseudo')
+    c.r.faire('UPDATE enfants SET pseudo = ? WHERE personne_id = ?', t === d.moi.prenom ? '' : t, d.moi.id); c.rafraichir([d.moi.id])
+  }],
   ['POST', '/api/enfant/images', 'enfant', async (c, d) => {
     const a = lireImages(d.corps.images)
     if (a !== lireImages(d.corps.encore)) refuser(400, "Ce n'est pas pareil. Recommence !")

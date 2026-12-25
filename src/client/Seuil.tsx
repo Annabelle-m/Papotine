@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { poster, type Moi } from './api.ts'
 import { Visage } from './dessins.tsx'
 import { Installer } from './Installer.tsx'
-import { Champ, ChoixImages, ChoixVisage, Formulaire } from './ui.tsx'
+import { Champ, ChoixImages, ChoixVisage, Formulaire, erreur } from './ui.tsx'
 import { NB_IMAGES } from '../partage/images.ts'
 
 const CLE = 'papotine.invitation'
@@ -35,8 +35,8 @@ export function Accueil({ installe, entrer }: { installe: boolean; entrer: () =>
         <button className="btn ok pl" onClick={() => setVue('connexion')}>Je suis un adulte</button><button className="btn fort pl" onClick={() => setVue('enfant')}>C'est l'appareil d'un enfant</button><Installer /></>}
       {vue === 'connexion' && <><h1 className="moyen">Se connecter</h1><Formulaire bouton="Entrer" envoyer={async (f) => { await poster('/connexion', { email: s(f, 'email'), mdp: s(f, 'mdp') }); entrer() }}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="mdp" titre="Mot de passe" type="password" autoComplete="current-password" /></Formulaire><button className="lienb" onClick={() => setVue('oubli')}>Mot de passe oublié</button>{jeton ? <button className="lienb" onClick={() => setVue('inscription')}>Créer un compte</button> : retour}</>}
       {vue === 'inscription' && <><h1 className="moyen">{installe ? 'Bienvenue' : 'Premier compte parent'}</h1>{inv && <p><b>{phraseInvitation(inv)}</b> Crée ton compte pour répondre.</p>}
-        <Formulaire bouton="Créer mon compte" envoyer={async (f) => setSecours((await poster<{ secours: string }>('/inscription', { prenom: s(f, 'prenom'), email: s(f, 'email'), mdp: s(f, 'mdp'), avatar: Number(f.get('avatar')), ...(jeton ? { invitation: jeton } : { installation: s(f, 'installation') }) })).secours)}>
-          <Champ nom="prenom" titre="Prénom ou surnom affiché" maxLength={24} placeholder="Maman, Mamie Jo…" /><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="mdp" titre="Mot de passe, 10 caractères minimum" type="password" autoComplete="new-password" minLength={10} />
+        <Formulaire bouton="Créer mon compte" envoyer={async (f) => { if (s(f, 'mdp') !== s(f, 'encore')) throw new Error('Les deux mots de passe sont différents.'); setSecours((await poster<{ secours: string }>('/inscription', { prenom: s(f, 'prenom'), email: s(f, 'email'), mdp: s(f, 'mdp'), avatar: Number(f.get('avatar')), ...(jeton ? { invitation: jeton } : { installation: s(f, 'installation') }) })).secours) }}>
+          <Champ nom="prenom" titre="Prénom ou surnom affiché" maxLength={24} placeholder="Maman, Mamie Jo…" /><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="mdp" titre="Mot de passe, 10 caractères minimum" type="password" autoComplete="new-password" minLength={10} /><Champ nom="encore" titre="Répète le mot de passe" type="password" autoComplete="new-password" minLength={10} />
           {!jeton && <Champ nom="installation" titre="Code d'installation" />}<ChoixVisage />
         </Formulaire>{installe && <button className="lienb" onClick={() => setVue('connexion')}>J'ai déjà un compte</button>}</>}
       {vue === 'oubli' && <><h1 className="moyen">Mot de passe oublié</h1><Formulaire bouton="Changer le mot de passe" envoyer={async (f) => setSecours((await poster<{ secours: string }>('/secours', { email: s(f, 'email'), secours: s(f, 'secours'), nouveau: s(f, 'nouveau') })).secours)}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="secours" titre="Code de secours" autoCapitalize="characters" /><Champ nom="nouveau" titre="Nouveau mot de passe" type="password" autoComplete="new-password" minLength={10} /></Formulaire>{retour}</>}
@@ -62,6 +62,17 @@ export function Verrou({ moi, entrer }: { moi: Extract<Moi, { role: 'enfant' }>;
         {err && <p className="err" role="alert">{err}</p>}
         {mode === 'images' ? <ChoixImages valeur={v} changer={choisir} /> : <Formulaire bouton="Ouvrir" envoyer={async (f) => { await poster('/appareil/ouvrir', { code: String(f.get('code')) }); entrer() }}><Champ nom="code" titre="Code des parents" type="password" autoComplete="off" /></Formulaire>}
       </>}
+    </div></div>
+  )
+}
+
+/** Un adulte qui revient : son compte est encore là, il ne manque que le mot de passe. */
+export function VerrouAdulte({ moi, entrer }: { moi: Extract<Moi, { role: 'adulte' }>; entrer: () => void }) {
+  return (
+    <div className="seuil"><div className="carte centre">
+      <Visage n={moi.avatar} taille="g" /><h1 className="moyen">Bonjour {moi.prenom}</h1>
+      <Formulaire bouton="Entrer" envoyer={async (f) => { await poster('/compte/ouvrir', { mdp: String(f.get('mdp')) }); entrer() }}><Champ nom="mdp" titre="Mot de passe" type="password" autoComplete="current-password" /></Formulaire>
+      <button className="lienb" onClick={() => poster('/deconnexion').then(entrer).catch(erreur)}>Mot de passe oublié ou autre compte</button>
     </div></div>
   )
 }
