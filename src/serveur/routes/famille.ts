@@ -40,6 +40,7 @@ export const vueMessage = (c: Coeur, m: Message, moi: Personne) => {
     media: !m.media_id || cache ? null : m.etat !== 'refuse' ? { id: m.media_id, genre: c.r.un<{ genre: string }>('SELECT genre FROM medias WHERE id = ?', m.media_id)?.genre ?? 'photo' } : { id: '', genre: 'photo' },
     nonRemis: moi.genre === 'adulte' && (JSON.parse(m.exclus) as string[]).some((x) => c.r.estResponsable(moi.id, x)),
     nonMontre: m.etat === 'ok' && !m.supprime && (moi.id === m.auteur || c.r.historique(moi.id, m)) && !!c.r.un("SELECT 1 FROM accords WHERE message_id = ? AND etat = 'non'", m.id),
+    refusPar: !m.supprime && (moi.id === m.auteur || c.r.historique(moi.id, m)) ? c.r.refusePar(m.id) : '',
     // pour : mes enfants qui attendent mon accord ; attendParent : dit à l'auteur que sa photo n'est pas encore visible
     pour, attendParent: moi.id === m.auteur && attend.length > 0,
     aDecider: pour.length > 0 || (m.etat === 'attente' && !m.supprime && moi.id !== m.auteur && c.r.estResponsable(moi.id, m.auteur))
@@ -77,8 +78,14 @@ function etat(c: Coeur, d: Demande) {
   }))
   const aVoir = enfants.flatMap((e) => r.tous<Message>("SELECT * FROM messages WHERE supprime IS NULL AND ((etat = 'attente' AND auteur = ?1) OR (etat = 'ok' AND id IN (SELECT message_id FROM accords WHERE enfant_id = ?1 AND etat = 'attente')))", e.id))
   const demandes = [...new Map(aVoir.map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id).map((m) => vueMessage(c, m, moi))
-  const alertes = enfants.flatMap((e) => r.tous<{ id: string; genre: string; auteur: string | null; conv_id: string | null; texte: string; mots: string; cree: number; lu: number }>('SELECT * FROM alertes WHERE enfant_id = ? ORDER BY cree DESC LIMIT 50', e.id).map((a) => { if (a.auteur) connus.add(a.auteur); return { ...a, enfant: e.id, conv: a.conv_id && r.voit(moi.id, a.conv_id) ? a.conv_id : null, mots: JSON.parse(a.mots) as string[], lu: !!a.lu } })).sort((a, b) => b.cree - a.cree)
-  return { ...base, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'adulte', email: courriel(moi.id), corriger: !!r.un('SELECT 1 FROM identifiants WHERE personne_id = ? AND corriger = 1', moi.id) }, enfants: fiches, demandes, alertes, ia: !!c.env.AI, personnes: annuaire() }
+  const alertes = enfants.flatMap((e) => r.tous<{ id: string; genre: string; auteur: string | null; conv_id: string | null; texte: string; mots: string; cree: number; lu: number }>("SELECT * FROM alertes a WHERE enfant_id = ?1 AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.message_id = a.message_id) AND NOT EXISTS (SELECT 1 FROM accords k WHERE k.message_id = a.message_id) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = a.message_id AND m.etat = 'attente') ORDER BY cree DESC LIMIT 50", e.id).map((a) => { if (a.auteur) connus.add(a.auteur); return { ...a, enfant: e.id, conv: a.conv_id && r.voit(moi.id, a.conv_id) ? a.conv_id : null, mots: JSON.parse(a.mots) as string[], lu: !!a.lu } })).sort((a, b) => b.cree - a.cree)
+  // Ce que les parents ont affiché ou refusé, du plus récent au plus ancien
+  const historique = enfants.flatMap((e) => r.tous<{ id: number; message_id: number; adulte_id: string; prenom: string; oui: number; quoi: string; cree: number }>('SELECT id, message_id, adulte_id, prenom, oui, quoi, cree FROM decisions WHERE enfant_id = ? ORDER BY id DESC LIMIT 50', e.id).flatMap((x) => {
+    const m = r.un<Message>('SELECT * FROM messages WHERE id = ?', x.message_id); if (!m || !r.voit(moi.id, m.conv_id)) return []
+    connus.add(m.auteur); const v = vueMessage(c, m, moi)
+    return [{ id: x.id, enfant: e.id, auteur: m.auteur, conv: m.conv_id, texte: m.texte, media: v.media?.id ? v.media : null, quoi: x.quoi, oui: !!x.oui, par: r.personne(x.adulte_id)?.prenom ?? x.prenom, parMoi: x.adulte_id === moi.id, cree: x.cree }]
+  })).sort((a, b) => b.id - a.id).slice(0, 50)
+  return { ...base, historique, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'adulte', email: courriel(moi.id), corriger: !!r.un('SELECT 1 FROM identifiants WHERE personne_id = ? AND corriger = 1', moi.id) }, enfants: fiches, demandes, alertes, ia: !!c.env.AI, personnes: annuaire() }
 }
 export function peutEcrire(c: Coeur, moi: Personne, conv: Conv, membres = c.r.membres(conv.id)): boolean {
   if (!membres.includes(moi.id)) return true // déjà vérifié : c'est le parent d'un enfant de la discussion

@@ -86,6 +86,9 @@ export class Regles {
     l.forEach((e) => this.faire('INSERT OR REPLACE INTO accords (message_id, enfant_id) VALUES (?, ?)', msg.id, e))
     return l
   }
+  /** On garde qui a décidé, pour l'historique des parents et pour le dire à l'auteur. */
+  noterDecision(msg: number, enfant: string, adulte: Personne, oui: boolean, quoi: string) { this.faire('INSERT INTO decisions (message_id, enfant_id, adulte_id, prenom, oui, quoi, cree) VALUES (?, ?, ?, ?, ?, ?, ?)', msg, enfant, adulte.id, adulte.prenom, oui ? 1 : 0, quoi, maintenant()) }
+  refusePar(msg: number): string { return [...new Set(this.tous<{ adulte_id: string; prenom: string }>('SELECT adulte_id, prenom FROM decisions WHERE message_id = ? AND oui = 0 AND id IN (SELECT MAX(id) FROM decisions WHERE message_id = ? GROUP BY enfant_id)', msg, msg).map((x) => this.personne(x.adulte_id)?.prenom ?? x.prenom))].join(' et ') }
   attendAccord(msg: number) { return this.tous<{ enfant_id: string }>("SELECT enfant_id FROM accords WHERE message_id = ? AND etat = 'attente'", msg).map((x) => x.enfant_id) }
   /** Seuls les parents d'un enfant de la discussion relisent un message supprimé ou ses anciennes versions. */
   historique(moi: string, msg: Message): boolean { return [msg.auteur, ...this.membres(msg.conv_id)].some((x) => this.estResponsable(moi, x)) }
@@ -128,13 +131,13 @@ export class Regles {
       const b = trouver(msg.texte, this.liste(e, 'bannis')), a = trouver(msg.texte, this.liste(e, 'alertes'))
       const mots = [...new Set([...b, ...a].map((t) => t.mot).concat(coordonnees(msg.texte)))]
       if (!mots.length) continue
-      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id, aValider.includes(e)) // déjà demandé au parent : pas une deuxième alerte à lire
+      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id, aValider.includes(e), msg.id) // déjà demandé au parent : pas une deuxième alerte à lire
       this.responsables(e).forEach((p) => parents.add(p))
     }
     return [...parents]
   }
-  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null, lu = false) {
-    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree, lu) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant(), lu ? 1 : 0)
+  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null, lu = false, message: number | null = null) {
+    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree, lu, message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant(), lu ? 1 : 0, message)
   }
 
   /* ---------- Temps d'écran ---------- */

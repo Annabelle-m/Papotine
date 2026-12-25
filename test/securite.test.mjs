@@ -90,7 +90,7 @@ test("mots bannis masqués pour l'enfant, alertes avec le vrai texte pour le par
   await lou.post(`/api/conversations/${discMamie}/messages`, { texte: "t'es un IDIIIOT, i.d.i.o.t !" })
   const m = (await lou.get(`/api/conversations/${discMamie}/messages`)).messages.at(-1); assert.equal(m.texte, "t'es un ***, *** !")
   await mamie.post(`/api/conversations/${discMamie}/messages`, { texte: "C'est un sec\u200Bret, appelle le 06 12 34 56 78" })
-  const a = (await maman.get('/api/etat')).alertes; assert.deepEqual(a[0].mots, ['secret', 'un numéro']); assert.match(a[1].texte, /IDIIIOT/); assert.equal(a[1].genre, 'banni')
+  const { alertes: a, demandes } = await maman.get('/api/etat'); assert.match(demandes.at(-1).texte, /secret, appelle/); assert.match(a[0].texte, /IDIIIOT/); assert.equal(a[0].genre, 'banni')
   assert.equal((await papaLeo.get('/api/etat')).alertes.length, 0); assert.equal((await mamie.get('/api/etat')).alertes.length, 0)
   refuse(await papaLeo.post(`/api/alertes/${a[0].id}/vu`), 404)
   refuse(await maman.f('PUT', `/api/enfants/${louId}/mots`, { liste: 'bannis', mots: ['Patate', 'patate', '', 7] }), 200)

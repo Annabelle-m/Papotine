@@ -7,7 +7,7 @@ import { connu, corrigerIA, corrigerLocal, motsDe, relireAdulte, remplacer, type
 import { Champ, Feuille, Formulaire, Loupe, TexteSyl, annoncer, erreur } from './ui.tsx'
 import { arreterVoix, direMot, direPhrase, preparerVoix } from './voix.ts'
 
-const Piece = ({ m, charge }: { m: Msg; charge?: () => void }) => !m.media ? null : m.etat === 'refuse' ? <p className="att">{m.media.genre === 'video' ? 'Vidéo' : 'Photo'} non envoyée : un parent a dit non.</p>
+const Piece = ({ m, charge }: { m: Msg; charge?: () => void }) => !m.media ? null : m.etat === 'refuse' ? <p className="att">{m.media.genre === 'video' ? 'Vidéo' : 'Photo'} non envoyée : {m.refusPar || 'un parent'} a dit non.</p>
   : m.media.genre === 'video' ? <video src={`/api/medias/${m.media.id}`} controls playsInline preload="metadata" onLoadedMetadata={charge} /> : <img src={`/api/medias/${m.media.id}`} alt="Photo envoyée" onLoad={charge} />
 
 /** L'enfant écoute sa phrase avant de l'envoyer. Un deuxième appui arrête la lecture. */
@@ -110,8 +110,8 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
             {!moi && (conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(m.auteur)) && <div className="qui">{quoi(etat, m.auteur).prenom}</div>}
             {!!m.supprime && <p className="att">{m.texte || m.media ? `Supprimé ${jour(m.supprime).toLowerCase()} à ${heure(m.supprime)}, visible seulement par les parents` : 'Message supprimé'}</p>}
             <Piece m={m} charge={versLeBas} />
-            {m.etat === 'refuse' && !m.media && !m.supprime && <p className="att">Message non envoyé : un parent a dit non</p>}
-            {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne voit pas encore ce message` : "Un parent doit d'abord dire oui"}</p>}{m.nonMontre && <p className="att">Non remis : un parent a dit non</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
+            {m.etat === 'refuse' && !m.media && !m.supprime && <p className="att">Message non envoyé : {m.refusPar || 'un parent'} a dit non</p>}
+            {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne voit pas encore ce message` : "Un parent doit d'abord dire oui"}</p>}{m.nonMontre && <p className="att">Non remis : {m.refusPar || 'un parent'} a dit non</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
             {m.texte && <div className="tx">{aides?.lire ? <TexteSyl t={m.texte} choisir={setMot} cle={'m' + m.id} /> : m.texte}</div>}
             {m.versions.length > 0 && <details className="hist"><summary>Avant modification</summary>{m.versions.map((v) => <p key={v.cree}>{v.texte}<small>{jour(v.cree)}, {heure(v.cree)}</small></p>)}</details>}
             <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*/g, ' '), 'm' + m.id).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{m.modifie && (!m.supprime || m.texte) && 'modifié, '}{heure(m.cree)}{(moi || mienne) && !m.supprime && <button className="ic pts" aria-label={moi ? 'Modifier ou supprimer ce message' : 'Supprimer ce message'} onClick={() => { setSur(false); setChoix(m) }}><Icone n="pts" /></button>}</div>

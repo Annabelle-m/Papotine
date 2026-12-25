@@ -24,6 +24,7 @@ With every aid turned off, Papotine is a regular messaging app.
 - Approve or refuse each photo and video a child wants to send, and each one sent to them
 - Read their child's conversations, including edited and deleted messages, and write in them
 - Choose masked words (shown as `***`) and alert words: a message containing one, sent or received by the child, is held until a parent approves it
+- See a history of what was shown or refused, and by which parent
 - Link the child's devices, and remove them remotely
 - Set a screen time limit, followed by a break: the child sees when they can come back
 - Pause or delete a child's account
@@ -64,7 +65,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 36 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 38 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 

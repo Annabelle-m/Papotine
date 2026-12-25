@@ -171,3 +171,12 @@ test("mot d'alerte : reçu ou écrit par l'enfant, le message attend l'accord de
   const pg = ok(await lou.f('POST', `/api/conversations/${d}/media`, envoi(image()))); assert.equal(pg.etat, 'attente', 'photo à un proche : toujours validée'); ok(await decider(pg.id, false))
   const m = ok(await maman.post(`/api/conversations/${d}/messages`, { texte: 'mon secret' })); assert.ok(await lire(lou, m.id), 'son propre parent écrit librement')
 })
+
+test('historique des décisions, et le nom du parent qui a dit non', async () => {
+  const moi = (await mamie.get('/api/etat')).moi.id, d = ok(await lou.post('/api/conversations', { membres: [moi] })).id, der = async (n) => (await n.get(`/api/conversations/${d}/messages`)).messages.at(-1), ecrire = async (n, texte) => ok(await n.post(`/api/conversations/${d}/messages`, { texte })), decider = async (id, oui) => ok(await maman.post(`/api/messages/${id}/decision`, { oui }))
+  const avant = (await maman.get('/api/etat')).alertes.length
+  const a = await ecrire(mamie, 'un secret refusé'); await decider(a.id, false); const b = await ecrire(mamie, 'un secret montré'); await decider(b.id, true); const c = await ecrire(lou, 'mon secret refusé'); await decider(c.id, false)
+  const e = await maman.get('/api/etat'); assert.deepEqual(e.historique.slice(0, 3).map((x) => [x.texte, x.oui, x.par, x.parMoi, x.quoi]), [['mon secret refusé', false, 'Maman', true, 'message'], ['un secret montré', true, 'Maman', true, 'message'], ['un secret refusé', false, 'Maman', true, 'message']]); assert.equal(e.alertes.length, avant, 'pas affiché deux fois')
+  assert.equal((await der(lou)).refusPar, 'Maman'); assert.equal((await mamie.get(`/api/conversations/${d}/messages`)).messages.find((x) => x.id === a.id).refusPar, 'Maman')
+  for (const n of [lou, mamie]) assert.equal('historique' in (await n.get('/api/etat')) && (await n.get('/api/etat')).historique.length > 0, false)
+})

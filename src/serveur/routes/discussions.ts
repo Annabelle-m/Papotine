@@ -74,9 +74,10 @@ function diffuser(c: Coeur, m: Message, enfants: string[], dejaVuePar?: string) 
 function deciderRecue(c: Coeur, d: Demande, m: Message) {
   const { r } = c, pour = r.attendAccord(m.id).filter((e) => r.estResponsable(d.moi.id, e))
   if (!pour.length) return introuvable()
-  const oui = d.corps.oui === true, video = genreMedia(c, m.media_id) === 'video'
+  const oui = d.corps.oui === true, video = genreMedia(c, m.media_id) === 'video', quoi = !m.media_id ? 'message' : video ? 'vidéo' : 'photo'
   c.ensemble(() => {
     for (const e of pour) {
+      r.noterDecision(m.id, e, d.moi, oui, quoi)
       if (!oui) { r.faire("UPDATE accords SET etat = 'non' WHERE message_id = ? AND enfant_id = ?", m.id, e); continue }
       r.faire('DELETE FROM accords WHERE message_id = ? AND enfant_id = ?', m.id, e)
       r.faire('UPDATE membres SET lu = MIN(lu, ?) WHERE conv_id = ? AND personne_id = ?', m.id - 1, m.conv_id, e) // elle compte comme non lue
@@ -199,6 +200,7 @@ export const discussions: Route[] = [
     if (m?.etat === 'ok') return deciderRecue(c, d, m)
     if (!m || !c.r.estResponsable(d.moi.id, m.auteur)) return introuvable()
     const enfant = c.r.personne(m.auteur)!, quoi = !m.media_id ? 'message' : genreMedia(c, m.media_id) === 'video' ? 'vidéo' : 'photo', ton = m.media_id ? 'Ta' : 'Ton', e = m.media_id ? 'e' : ''
+    c.r.noterDecision(m.id, m.auteur, d.moi, d.corps.oui === true, quoi)
     if (d.corps.oui === true) {
       // Il part maintenant : nouvelle place en bas de la discussion, et contacts revérifiés
       const n = Math.max(c.r.un<{ i: number }>('SELECT MAX(id) i FROM messages')!.i, c.r.un<{ s: number }>("SELECT seq s FROM sqlite_sequence WHERE name = 'messages'")?.s ?? 0) + 1
@@ -210,7 +212,7 @@ export const discussions: Route[] = [
       c.ensemble(() => { c.r.effacerMedia(m.media_id); c.r.faire("UPDATE messages SET etat = 'refuse' WHERE id = ?", m.id) }) // la photo refusée est effacée tout de suite
       c.rafraichir([m.auteur, ...c.r.responsables(m.auteur)], m.conv_id)
     }
-    c.notifier([m.auteur], { titre: d.corps.oui === true ? `${ton} ${quoi} est parti${e} !` : `${ton} ${quoi} n'est pas parti${e}`, texte: d.corps.oui === true ? 'Un parent a dit oui.' : 'Un parent a dit non.', vers: '#discussion-' + m.conv_id, genre: 'message' })
+    c.notifier([m.auteur], { titre: d.corps.oui === true ? `${ton} ${quoi} est parti${e} !` : `${ton} ${quoi} n'est pas parti${e}`, texte: `${d.moi.prenom} a dit ${d.corps.oui === true ? 'oui' : 'non'}.`, vers: '#discussion-' + m.conv_id, genre: 'message' })
     return { ok: true, prenom: enfant.prenom }
   }],
 

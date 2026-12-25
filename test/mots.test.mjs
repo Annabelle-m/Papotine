@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BANNIS, coordonnees, masquer } from '../src/partage/mots.ts'
+import { sansFautes } from '../src/partage/fautes.ts'
 import { coupes } from '../src/partage/coupes.ts'
 import { prochainMatin } from '../src/serveur/outils.ts'
 import Lecture from '../src/partage/lecture.js'
@@ -24,4 +25,8 @@ test('la syllabe prononcée : le creux de volume entre deux syllabes est retrouv
 })
 test('le prochain matin, 7 h à Paris, même les nuits de changement d\'heure', () => {
   for (const [a, b] of [['2026-12-25T19:00Z', '2026-12-26T06:00Z'], ['2026-07-10T01:00Z', '2026-07-10T05:00Z'], ['2027-03-27T20:00Z', '2027-03-28T05:00Z'], ['2026-10-24T20:00Z', '2026-10-25T06:00Z'], ['2026-12-31T22:30Z', '2027-01-01T06:00Z']]) assert.equal(new Date(prochainMatin(Date.parse(a))).toISOString(), new Date(b).toISOString(), a)
+})
+test('fautes fréquentes corrigées sans IA, phrases justes laissées telles quelles', () => {
+  for (const [a, b] of [['Tu va bien ?', 'Tu vas bien ?'], ['tu a fini tes devoirs', 'tu as fini tes devoirs'], ['Tu est belle', 'Tu es belle'], ['tu ne veut pas', 'tu ne veux pas'], ["tu m'a manqué", "tu m'as manqué"], ['Sa va ma cherie ?', 'Ça va ma chérie ?'], ['je suit la', 'je suis la'], ["j'est faim", "j'ai faim"], ['ta mangé quoi', 'tu as mangé quoi'], ['a demain', 'à demain'], ['elle es gentille', 'elle est gentille'], ['jtm', "je t'aime"]]) assert.equal(sansFautes(a), b)
+  for (const t of ['Tu vas bien ?', "Est-ce que tu as mangé ?", 'Il va à sa fête', 'Où es-tu ?', 'As-tu fini ?', 'Il te le fait', 'Tu les as vus ?', 'Ta mamie a sa voiture', 'Que fais-tu a priori', "Elle t'a dit quoi ?", 'On a fait un gâteau', 'Je te fais un bisou', 'Papa et toi', 'Tu me dis', "C'est ta maman", 'Il a lu ta lettre', 'Je sais que tu peux', 'Viens-tu dimanche ?', 'Peut-être que oui', 'Tu te mets là']) assert.equal(sansFautes(t), t)
 })
