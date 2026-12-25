@@ -81,3 +81,32 @@ mark .mt,.corr mark{line-height:2.2}
 .avant{line-height:1.4!important}
 .pt{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 6px;border-radius:11px;background:var(--rouge);color:light-dark(#fff,#1b1130);font-size:13px;font-weight:800;line-height:1}
 .nts{top:calc(env(safe-area-inset-top) + 72px)}
+
+/* ---------- Téléphone, tablette, ordinateur ----------
+   Téléphone : un écran à la fois, menu en bas.
+   Dès 740 px (tablette, téléphone couché) : liste à gauche, contenu à droite, menu sur le côté. */
+.cadre{flex:1;display:flex;flex-direction:column;min-height:0}
+.volet{flex:1;display:flex;flex-direction:column;min-height:0}
+@media(max-width:350px){.seuil{padding:12px 8px}.carte{padding:18px 14px;border-radius:22px}.hd{padding-inline:6px;gap:6px}.cases span{width:54px;height:54px;font-size:32px}.idee .prop{font-size:19px;padding-inline:12px}.nav button{font-size:12px}}
+@media(min-width:740px){
+  .cadre{flex-direction:row}
+  .volet.cote{flex:0 0 clamp(270px,34%,400px);border-right:1px solid var(--line)}
+  .retour,.hd .aides{display:none}
+  .nav{order:-1;flex-direction:column;justify-content:flex-start;gap:6px;width:92px;border-top:0;background:var(--soft);padding-top:8px}.nav button{flex:none;min-height:68px}.nav .pt{top:7px}
+  .li[aria-current]{background:var(--soft)}.li.nu[aria-current]{border-radius:14px;padding-inline:10px}
+  .volet.attente{background:var(--wall);display:grid;place-items:center;color:var(--dim);font-weight:800;font-size:18px}
+  .volet>main>.sec{max-width:820px}
+  .volet.seul>main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}.volet.seul>main>.fil{grid-column:1/-1}.volet.seul>main>.sec+.sec{border-top:0}.volet.seul>main>.sec{padding:20px}
+  .ms{max-width:76%}.enfant .ms .tx{font-size:23px}.enfant .lire .tx{font-size:26px}.enfant .lec{font-size:26px}.enfant .cp textarea{font-size:23px}
+  .ms img,.ms video{max-height:380px}
+  .nts{left:auto;right:12px;width:min(400px,calc(100% - 24px))}
+  .sh{align-items:center;justify-content:center;padding:16px}.sh>div{max-width:560px;border-radius:26px;max-height:100%;padding:22px}
+  .carte{max-width:520px;padding:32px}
+}
+/* Téléphone couché : peu de hauteur, on resserre */
+@media(max-height:480px){
+  .hd{min-height:50px;padding-block:3px}.nts{top:calc(env(safe-area-inset-top) + 56px)}
+  .nav button{min-height:58px}.nav{gap:0;overflow:auto}
+  .aide{max-height:104px}.loupe{grid-template-columns:auto 1fr;align-items:center;padding-block:4px}.loupe .mt{font-size:28px}.enfant .lire .tx{font-size:22px;line-height:1.8}.cp{padding-block:4px}
+  .seuil .carte{max-width:640px;padding:16px;gap:10px}.images{grid-template-columns:repeat(6,1fr)}.images button{aspect-ratio:auto;height:66px}.seuil .av.g{display:none}.cases span{width:48px;height:48px;font-size:28px;border-radius:14px}
+}
