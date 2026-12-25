@@ -32,3 +32,9 @@ export const HISTORIQUE = [
   `CREATE TABLE versions (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, texte TEXT NOT NULL, masque TEXT NOT NULL, cree INTEGER NOT NULL)`,
   `CREATE INDEX versions_message ON versions (message_id)`
 ]
+
+/** Une photo reçue attend l'accord d'un parent de CHAQUE enfant : une ligne tant qu'il n'a pas dit oui. Pas de ligne : l'enfant la voit. */
+export const ACCORDS = [
+  `CREATE TABLE accords (message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, etat TEXT NOT NULL DEFAULT 'attente' CHECK (etat IN ('attente','non')), PRIMARY KEY (message_id, enfant_id))`,
+  `CREATE INDEX accords_enfant ON accords (enfant_id, etat)`
+]

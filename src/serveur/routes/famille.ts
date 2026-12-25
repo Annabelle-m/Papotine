@@ -19,11 +19,14 @@ const toucher = (c: Coeur, enfant: string, ...autres: string[]) => c.rafraichir(
 
 export const vueMessage = (c: Coeur, m: Message, moi: Personne) => {
   const historique = !!(m.supprime || m.modifie) && c.r.historique(moi.id, m), cache = !!m.supprime && !historique
+  const attend = m.media_id && m.etat === 'ok' && !m.supprime ? c.r.attendAccord(m.id) : [], pour = attend.filter((e) => c.r.estResponsable(moi.id, e))
   return {
     id: m.id, conv: m.conv_id, auteur: m.auteur, texte: cache ? '' : m.masque, etat: m.etat, cree: m.cree, modifie: !!m.modifie, supprime: m.supprime, versions: historique && m.modifie ? c.r.versions(m.id) : [],
     media: !m.media_id || cache ? null : m.etat !== 'refuse' ? { id: m.media_id, genre: c.r.un<{ genre: string }>('SELECT genre FROM medias WHERE id = ?', m.media_id)?.genre ?? 'photo' } : { id: '', genre: 'photo' },
     nonRemis: moi.genre === 'adulte' && (JSON.parse(m.exclus) as string[]).some((x) => c.r.estResponsable(moi.id, x)),
-    aDecider: m.etat === 'attente' && !m.supprime && moi.id !== m.auteur && c.r.estResponsable(moi.id, m.auteur)
+    // pour : mes enfants qui attendent mon accord ; attendParent : dit à l'auteur que sa photo n'est pas encore visible
+    pour, attendParent: moi.id === m.auteur && attend.length > 0,
+    aDecider: pour.length > 0 || (m.etat === 'attente' && !m.supprime && moi.id !== m.auteur && c.r.estResponsable(moi.id, m.auteur))
   }
 }
 
@@ -55,7 +58,8 @@ function etat(c: Coeur, d: Demande) {
     appareils: r.tous<{ sid: string; libelle: string; vu: number }>("SELECT sid, libelle, vu FROM sessions WHERE personne_id = ? AND genre = 'appareil' ORDER BY vu DESC", e.id),
     mots: { bannis: r.liste(e.id, 'bannis'), alertes: r.liste(e.id, 'alertes') }
   }))
-  const demandes = enfants.flatMap((e) => r.tous<Message>("SELECT * FROM messages WHERE etat = 'attente' AND supprime IS NULL AND auteur = ? ORDER BY id", e.id)).map((m) => vueMessage(c, m, moi))
+  const aVoir = enfants.flatMap((e) => r.tous<Message>("SELECT * FROM messages WHERE supprime IS NULL AND ((etat = 'attente' AND auteur = ?1) OR (etat = 'ok' AND id IN (SELECT message_id FROM accords WHERE enfant_id = ?1 AND etat = 'attente')))", e.id))
+  const demandes = [...new Map(aVoir.map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id).map((m) => vueMessage(c, m, moi))
   const alertes = enfants.flatMap((e) => r.tous<{ id: string; genre: string; auteur: string | null; conv_id: string | null; texte: string; mots: string; cree: number; lu: number }>('SELECT * FROM alertes WHERE enfant_id = ? ORDER BY cree DESC LIMIT 50', e.id).map((a) => { if (a.auteur) connus.add(a.auteur); return { ...a, enfant: e.id, conv: a.conv_id && r.voit(moi.id, a.conv_id) ? a.conv_id : null, mots: JSON.parse(a.mots) as string[], lu: !!a.lu } })).sort((a, b) => b.cree - a.cree)
   return { ...base, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'adulte', email: courriel(moi.id) }, enfants: fiches, demandes, alertes, ia: !!c.env.AI, personnes: annuaire() }
 }

@@ -21,10 +21,10 @@ function Ecouter({ t, cle, change }: { t: string; cle: string; change?: (joue: b
   return <button type="button" className={`btn ecoute${joue ? ' joue' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={go}><Icone n={joue ? 'x' : 'son'} />{joue ? 'Arrêter' : 'Écouter'}</button>
 }
 
-export function Decision({ m, fini }: { m: Msg; fini: () => void }) {
+export function Decision({ m, fini, etat }: { m: Msg; fini: () => void; etat: Etat }) {
   const [occupe, setOccupe] = useState(false)
   const go = async (oui: boolean) => { setOccupe(true); try { await poster(`/messages/${m.id}/decision`, { oui }) } catch (e) { erreur(e) } fini(); setOccupe(false) }
-  return <div className="rg"><button className="btn non" disabled={occupe} onClick={() => go(false)}>Refuser</button><button className="btn ok" disabled={occupe} onClick={() => go(true)}>Autoriser l'envoi</button></div>
+  return <div className="rg"><button className="btn non" disabled={occupe} onClick={() => go(false)}>Refuser</button><button className="btn ok" disabled={occupe} onClick={() => go(true)}>{m.pour.length ? `Montrer à ${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')}` : "Autoriser l'envoi"}</button></div>
 }
 
 export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv: Conv; mesAides?: () => void } & Commun) {
@@ -51,9 +51,9 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
   const ecrivent = c.ecrivent.filter((x) => x.conv === conv.id).map((x) => x.qui)
   useLayoutEffect(versLeBas, [ms, txt, idees, mot, ecrivent.length])
   useEffect(() => { // marquer comme lu, seulement si l'écran est vraiment regardé
-    const marquer = () => { const d = ms.at(-1)?.id ?? 0; if (!document.hidden && conv.dedans && d > luJusqua.current) { luJusqua.current = d; appel('POST', `/conversations/${conv.id}/lu`, { id: d }).catch(() => {}) } }
+    const marquer = () => { const d = ms.at(-1)?.id ?? 0; if (!document.hidden && conv.dedans && (d > luJusqua.current || conv.nonLus > 0)) { luJusqua.current = d; appel('POST', `/conversations/${conv.id}/lu`, { id: d }).catch(() => {}) } }
     marquer(); document.addEventListener('visibilitychange', marquer); return () => document.removeEventListener('visibilitychange', marquer)
-  }, [ms, conv.dedans])
+  }, [ms, conv.dedans, conv.nonLus])
 
   /* Idées de mots pendant que l'enfant écrit */
   const ajouter = (l: Idee[], devant = false) => setIdees((v) => { const n = l.filter((i) => !non.current.has(i.de) && motsDe(zone.current?.value ?? '').includes(i.de)); return devant ? [...n, ...v.filter((x) => !n.some((y) => y.de === x.de))] : [...v, ...n.filter((x) => !v.some((y) => y.de === x.de))] })
@@ -78,10 +78,11 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
   const supprimer = async (m: Msg) => { await appel('DELETE', `/messages/${m.id}`); if (modif?.id === m.id) annulerModif(); setChoix(null); bas.current = false; await charger() }
   const choisirFichier = async (f?: File) => { if (!f) return; try { setApercu(await preparerFichier(f)) } catch (e) { erreur(e) } }
   const fermerApercu = () => { if (apercu) URL.revokeObjectURL(apercu.url); setApercu(null) }
-  const envoyerFichier = async () => { const f = new FormData(); f.set('fichier', apercu!.blob, 'media'); f.set('texte', txt.trim()); bas.current = true; const r = await appel<Msg>('POST', `/conversations/${conv.id}/media`, f); fermerApercu(); setTxt(''); setIdees([]); await charger(); if (r.etat === 'attente') annoncer('Demande envoyée à tes parents.') }
+  const envoyerFichier = async () => { const f = new FormData(); f.set('fichier', apercu!.blob, 'media'); f.set('texte', txt.trim()); bas.current = true; const r = await appel<Msg>('POST', `/conversations/${conv.id}/media`, f); fermerApercu(); setTxt(''); setIdees([]); await charger(); if (r.etat === 'attente') annoncer('Demande envoyée à tes parents.'); else if (r.attendParent) annoncer("Elle s'affichera quand un parent aura dit oui.") }
 
   useLayoutEffect(() => { const z = zone.current; if (z) { z.style.height = '46px'; z.style.height = Math.min(120, Math.max(46, z.scrollHeight)) + 'px' } }, [txt])
   const mesEnfants = 'enfants' in etat ? etat.enfants.map((x) => x.id) : [], gerable = conv.membres.some((m) => mesEnfants.includes(m))
+  const surveilles = conv.membres.filter((m) => m !== etat.moi.id && quoi(etat, m).genre === 'enfant' && !mesEnfants.includes(m))
   let j = ''
   return (
     <>
@@ -95,7 +96,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
             {!moi && (conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(m.auteur)) && <div className="qui">{quoi(etat, m.auteur).prenom}</div>}
             {!!m.supprime && <p className="att">{m.texte || m.media ? `Supprimé ${jour(m.supprime).toLowerCase()} à ${heure(m.supprime)}, visible seulement par les parents` : 'Message supprimé'}</p>}
             <Piece m={m} charge={versLeBas} />
-            {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{m.aDecider && <Decision m={m} fini={() => { charger(); c.rafraichir() }} />}
+            {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne la voit pas encore` : "Un parent doit d'abord dire oui"}</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
             {m.texte && <div className="tx">{aides?.lire ? <TexteSyl t={m.texte} choisir={setMot} cle={'m' + m.id} /> : m.texte}</div>}
             {m.versions.length > 0 && <details className="hist"><summary>Avant modification</summary>{m.versions.map((v) => <p key={v.cree}>{v.texte}<small>{jour(v.cree)}, {heure(v.cree)}</small></p>)}</details>}
             <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*/g, ' '), 'm' + m.id).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{m.modifie && (!m.supprime || m.texte) && 'modifié, '}{heure(m.cree)}{moi && !m.supprime && <button className="ic pts" aria-label="Modifier ou supprimer ce message" onClick={() => { setSur(false); setChoix(m) }}><Icone n="pts" /></button>}</div>
@@ -113,7 +114,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
           <textarea ref={zone} rows={1} value={txt} maxLength={1000} placeholder="Écris ton message" aria-label="Ton message" spellCheck={!enfant} autoCorrect={enfant ? 'off' : 'on'} onChange={(e) => { setTxt(e.target.value); setMot(''); if (e.target.value.trim()) c.jEcris(conv.id) }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); soumettre() } }} />
           <button className="go" aria-label="Envoyer" disabled={occupe || !txt.trim()}><Icone n="go" /></button></form></>}
 
-      {apercu && <Feuille titre={apercu.genre === 'video' ? 'Envoyer cette vidéo ?' : 'Envoyer cette photo ?'} fermer={fermerApercu}>{apercu.genre === 'video' ? <video className="media-ap" src={apercu.url} controls playsInline /> : <img className="media-ap" src={apercu.url} alt="Aperçu" />}<p className="note">{enfant ? 'Tes parents vont recevoir une demande. Elle partira quand ils diront oui.' : 'Elle part tout de suite, sans sa position GPS.'}</p><Formulaire bouton={enfant ? 'Demander à mes parents' : 'Envoyer'} envoyer={envoyerFichier} /></Feuille>}
+      {apercu && <Feuille titre={apercu.genre === 'video' ? 'Envoyer cette vidéo ?' : 'Envoyer cette photo ?'} fermer={fermerApercu}>{apercu.genre === 'video' ? <video className="media-ap" src={apercu.url} controls playsInline /> : <img className="media-ap" src={apercu.url} alt="Aperçu" />}<p className="note">{enfant ? 'Tes parents vont recevoir une demande. Elle partira quand ils diront oui.' : surveilles.length ? `${surveilles.map((x) => quoi(etat, x).prenom).join(' et ')} la verra quand un parent aura dit oui. La position GPS est retirée.` : 'Elle part tout de suite, sans sa position GPS.'}</p><Formulaire bouton={enfant ? 'Demander à mes parents' : 'Envoyer'} envoyer={envoyerFichier} /></Feuille>}
       {relire && <Feuille titre="On relit ensemble ?" fermer={() => setRelire(null)}><p className="note">Tu as écrit</p><p className="lec avant">{ecoute === 'avant' ? <TexteSyl t={relire.avant} cle="avant" /> : relire.avant}</p><Ecouter t={relire.avant} cle="avant" change={(j) => setEcoute(j ? 'avant' : '')} /><p className="note">Avec la bonne orthographe</p><p className="lec corr"><TexteSyl t={relire.apres} change={new Set(motsDe(relire.avant))} cle="apres" /></p><Ecouter t={relire.apres} cle="apres" /><button className="btn ok pl" onClick={() => envoyer(relire.apres)}>Envoyer avec les corrections</button><button className="btn pl" onClick={() => envoyer(relire.avant)}>Garder mes mots</button></Feuille>}
       {choix && (sur ? <Feuille titre="Supprimer ce message ?" fermer={() => setChoix(null)}><p>{enfant ? "Il sera effacé pour tout le monde. Tes parents pourront encore le lire." : conv.membres.some((x) => quoi(etat, x).genre === 'enfant') ? "Il disparaîtra pour tout le monde. Seuls les parents des enfants de la discussion pourront encore le lire." : 'Il disparaîtra pour tout le monde.'}</p><Formulaire danger bouton="Supprimer" envoyer={() => supprimer(choix)} /></Feuille>
         : <Feuille titre="Ton message" fermer={() => setChoix(null)}>{choix.texte && <p className="lec avant">{choix.texte}</p>}{choix.texte && choix.etat === 'ok' && conv.peutEcrire && <button className="btn pl" onClick={() => modifier(choix)}>Modifier</button>}<button className="btn non pl" onClick={() => setSur(true)}>Supprimer</button></Feuille>)}

@@ -68,8 +68,18 @@ export class Regles {
   visible(msg: Message, moi: string): boolean {
     if (msg.auteur === moi) return true
     if (msg.etat !== 'ok') return this.estResponsable(moi, msg.auteur)
-    return !(JSON.parse(msg.exclus) as string[]).includes(moi)
+    if ((JSON.parse(msg.exclus) as string[]).includes(moi)) return false
+    return !msg.media_id || !this.un('SELECT 1 FROM accords WHERE message_id = ? AND enfant_id = ?', msg.id, moi)
   }
+  /** Une photo part : chaque enfant qui la reçoit attend son parent, sauf si c'est ce parent qui l'envoie ou qui vient de l'autoriser. */
+  demanderAccords(msg: Message, dejaVuePar?: string): string[] {
+    if (!msg.media_id) return []
+    const exclus = JSON.parse(msg.exclus) as string[]
+    const l = this.enfantsDe(msg.conv_id).filter((e) => e !== msg.auteur && !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && !(dejaVuePar && this.estResponsable(dejaVuePar, e)))
+    l.forEach((e) => this.faire('INSERT INTO accords (message_id, enfant_id) VALUES (?, ?)', msg.id, e))
+    return l
+  }
+  attendAccord(msg: number) { return this.tous<{ enfant_id: string }>("SELECT enfant_id FROM accords WHERE message_id = ? AND etat = 'attente'", msg).map((x) => x.enfant_id) }
   /** Seuls les parents d'un enfant de la discussion relisent un message supprimé ou ses anciennes versions. */
   historique(moi: string, msg: Message): boolean { return [msg.auteur, ...this.membres(msg.conv_id)].some((x) => this.estResponsable(moi, x)) }
   versions(msg: number) { return this.tous<{ texte: string; cree: number }>('SELECT masque texte, cree FROM versions WHERE message_id = ? ORDER BY id', msg) }

@@ -117,6 +117,7 @@ test('fichiers piégés refusés, vidéo nettoyée et lue par morceaux', async (
   const boite = (t, ...x) => { const b = Buffer.concat(x), h = Buffer.alloc(8); h.writeUInt32BE(b.length + 8); h.write(t, 4); return Buffer.concat([h, b]) }
   const v = Buffer.concat([boite('ftyp', Buffer.from('isom0000')), boite('moov', boite('mvhd', Buffer.alloc(20)), boite('udta', Buffer.from('+44.8378-000.5792/'))), boite('mdat', Buffer.alloc(1_500_000, 7))])
   const m = await mamie.f('POST', c, envoi(v, 'video/mp4')); refuse(m, 200); assert.equal(m.etat, 'ok', "un adulte autorisé n'a pas besoin d'accord")
+  refuse(await lou.get(`/api/medias/${m.media.id}`), 404, "pas avant l'accord du parent"); refuse(await maman.post(`/api/messages/${m.id}/decision`, { oui: true }), 200)
   const r = await lou.brut('GET', `/api/medias/${m.media.id}`, undefined, { range: 'bytes=0-199' }), o = Buffer.from(await r.arrayBuffer()); assert.equal(r.status, 206); assert.equal(o.length, 200); assert.equal(o.includes('44.8378'), false); assert.equal(o.includes('udta'), false)
   const bout = Buffer.from(await (await lou.brut('GET', `/api/medias/${m.media.id}`, undefined, { range: 'bytes=1048570-1048590' })).arrayBuffer()); assert.deepEqual(bout, v.subarray(1048570, 1048591))
   // Trop lourd : refusé avant même d'être lu (la connexion peut être coupée net)
