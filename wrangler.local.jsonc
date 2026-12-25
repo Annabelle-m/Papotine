@@ -1,0 +1,14 @@
+{
+  // Pour essayer sur son ordinateur, sans compte Cloudflare (l'IA est absente, le dictionnaire la remplace)
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "papotine",
+  "main": "src/serveur/index.ts",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "COEUR", "class_name": "Coeur" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Coeur"] }],
+  "vars": { "MODELE_IA": "@cf/mistralai/mistral-small-3.1-24b-instruct", "ZONE": "" },
+  // Pas de journaux : les messages d'un enfant n'ont rien à faire dans des logs
+  "observability": { "enabled": false },
+  "secrets": { "required": ["POIVRE", "CODE_INSTALLATION", "VAPID_PUBLIC", "VAPID_PRIVE", "VAPID_CONTACT"] }
+}
