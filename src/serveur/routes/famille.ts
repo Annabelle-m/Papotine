@@ -14,6 +14,20 @@ const codeParent = (v: unknown) => { const t = String(v ?? '').trim(); return t.
 /** Vérifie que l'enfant de l'adresse est bien un enfant du parent connecté. */
 const monEnfant = (c: Coeur, d: Demande): Personne => { c.r.exigerResponsable(d.moi.id, d.p.id); return c.r.personne(d.p.id)! }
 const estPrincipal = (c: Coeur, d: Demande) => { if (!c.r.un("SELECT 1 FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND principal = 1 AND etat = 'ok'", d.p.id, d.moi.id)) refuser(403, "Seul le parent qui a créé le compte de l'enfant peut faire ça.") }
+/** Un contact retiré quitte aussi les groupes de l'enfant. Si le groupe réunit d'autres familles, c'est l'enfant qui en sort.
+    `effacer` : on supprime en plus leur discussion à deux, et les groupes où il ne reste que l'enfant et ses parents. */
+function separer(c: Coeur, parent: string, enfant: string, autre: string, effacer: boolean): string[] {
+  const { r } = c, touches = new Set<string>()
+  for (const { id, type } of r.tous<{ id: string; type: string }>('SELECT c.id, c.type FROM conversations c JOIN membres a ON a.conv_id = c.id AND a.personne_id = ? JOIN membres b ON b.conv_id = c.id AND b.personne_id = ?', enfant, autre)) {
+    const m = r.membres(id); m.forEach((x) => touches.add(x))
+    if (type === 'prive') { if (effacer) r.effacerConv(id); continue }
+    const autreFamille = m.some((x) => x !== autre && r.personne(x)?.genre === 'enfant' && !r.estResponsable(parent, x))
+    r.faire('DELETE FROM membres WHERE conv_id = ? AND personne_id = ?', id, autreFamille ? enfant : autre)
+    const reste = r.membres(id)
+    if (reste.length < 2 || (effacer && !autreFamille && reste.every((x) => x === enfant || r.estResponsable(x, enfant)))) r.effacerConv(id)
+  }
+  return [...touches]
+}
 /** Tous ceux que ce changement concerne redemandent leurs données. */
 const toucher = (c: Coeur, enfant: string, ...autres: string[]) => c.rafraichir([enfant, ...c.r.responsables(enfant), ...autres, ...autres.flatMap((a) => c.r.responsables(a))])
 
@@ -61,7 +75,7 @@ function etat(c: Coeur, d: Demande) {
   const aVoir = enfants.flatMap((e) => r.tous<Message>("SELECT * FROM messages WHERE supprime IS NULL AND ((etat = 'attente' AND auteur = ?1) OR (etat = 'ok' AND id IN (SELECT message_id FROM accords WHERE enfant_id = ?1 AND etat = 'attente')))", e.id))
   const demandes = [...new Map(aVoir.map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id).map((m) => vueMessage(c, m, moi))
   const alertes = enfants.flatMap((e) => r.tous<{ id: string; genre: string; auteur: string | null; conv_id: string | null; texte: string; mots: string; cree: number; lu: number }>('SELECT * FROM alertes WHERE enfant_id = ? ORDER BY cree DESC LIMIT 50', e.id).map((a) => { if (a.auteur) connus.add(a.auteur); return { ...a, enfant: e.id, conv: a.conv_id && r.voit(moi.id, a.conv_id) ? a.conv_id : null, mots: JSON.parse(a.mots) as string[], lu: !!a.lu } })).sort((a, b) => b.cree - a.cree)
-  return { ...base, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'adulte', email: courriel(moi.id) }, enfants: fiches, demandes, alertes, ia: !!c.env.AI, personnes: annuaire() }
+  return { ...base, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'adulte', email: courriel(moi.id), corriger: !!r.un('SELECT 1 FROM identifiants WHERE personne_id = ? AND corriger = 1', moi.id) }, enfants: fiches, demandes, alertes, ia: !!c.env.AI, personnes: annuaire() }
 }
 export function peutEcrire(c: Coeur, moi: Personne, conv: Conv, membres = c.r.membres(conv.id)): boolean {
   if (!membres.includes(moi.id)) return true // déjà vérifié : c'est le parent d'un enfant de la discussion
@@ -129,14 +143,15 @@ export const famille: Route[] = [
     const e = monEnfant(c, d), x = d.p.autre, n = d.corps.etat, existe = !!c.r.un('SELECT 1 FROM contacts WHERE enfant_id = ? AND autre_id = ?', e.id, x)
     const fratrie = x !== e.id && c.r.estResponsable(d.moi.id, x) && c.r.personne(x)?.genre === 'enfant'
     if (!existe && !fratrie) introuvable() // impossible d'ajouter quelqu'un qui n'a pas accepté une invitation
+    let touches: string[] = []
     c.ensemble(() => {
       if (n === 'ok' || n === 'bloque') {
         c.r.faire('INSERT OR REPLACE INTO contacts (enfant_id, autre_id, etat) VALUES (?, ?, ?)', e.id, x, n)
         if (fratrie && n === 'ok') c.r.faire("INSERT OR REPLACE INTO contacts (enfant_id, autre_id, etat) VALUES (?, ?, 'ok')", x, e.id)
-      } else if (n === 'retire') c.r.faire('DELETE FROM contacts WHERE enfant_id = ? AND autre_id = ?', e.id, x)
+      } else if (n === 'retire') { c.r.faire('DELETE FROM contacts WHERE enfant_id = ? AND autre_id = ?', e.id, x); touches = separer(c, d.moi.id, e.id, x, d.corps.effacer === true) }
       else refuser(400, 'Choix inconnu.')
     })
-    toucher(c, e.id, x)
+    toucher(c, e.id, x, ...touches)
   }],
   ['POST', '/api/enfants/:id/parents/:adulte', 'adulte', (c, d) => {
     const e = monEnfant(c, d); estPrincipal(c, d)

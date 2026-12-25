@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { appel, jour, poster, type Fiche } from './api.ts'
+import { appel, jour, nomConv, poster, type Contact, type Conv, type Fiche } from './api.ts'
 import { Icone, Visage } from './dessins.tsx'
+import { VisageConv } from './Discussions.tsx'
 import { AConfirmer, type P } from './Parent.tsx'
 import { AIDES, Champ, ChoixImages, ChoixVisage, Feuille, Formulaire, Interrupteur, NouvellesImages, annoncer, erreur } from './ui.tsx'
 
@@ -14,15 +15,23 @@ export function NouvelEnfant({ fermer, fini, dedans }: { fermer?: () => void; fi
 
 /** Les contacts d'un enfant : inviter, bloquer, supprimer. Dans sa fiche, et sur téléphone directement dans l'onglet Famille. */
 export function Contacts({ e, etat, ...c }: { e: Fiche } & P) {
-  const [inviter, setInviter] = useState(false)
+  const [inviter, setInviter] = useState(false), [oter, setOter] = useState<Contact | null>(null), [effacer, setEffacer] = useState(false), [conv, setConv] = useState<Conv | null>(null)
+  const vuParElle = { ...etat, moi: { ...etat.moi, id: e.id } } // les noms et visages des autres, pas le sien
+  const siennes = etat.conversations.filter((x) => x.membres.includes(e.id))
   const contact = (id: string, n: string) => poster(`/enfants/${e.id}/contacts/${id}`, { etat: n }).then(c.rafraichir).catch(erreur)
   const fratrie = etat.enfants.filter((x) => x.id !== e.id && !e.contacts.some((k) => k.id === x.id)), surs = e.contacts.filter((k) => k.etat !== 'attente')
   return (
     <>
       <section className="sec"><h3>À qui {e.prenom} peut écrire</h3><p className="note">Ses parents sont toujours autorisés. {e.prenom} ne peut ajouter ni accepter personne.</p>
-        {surs.map((k) => <div className="li nu" key={k.id}><Visage n={k.avatar} taille="p" /><div><b>{k.prenom}</b><p>{k.etat === 'bloque' ? 'Bloqué' : !k.accordAutre ? "Attend l'accord de l'autre parent" : k.genre === 'enfant' ? `Enfant de ${k.parents}` : k.email}</p></div><button className={`mini${k.etat === 'ok' ? ' non' : ''}`} onClick={() => contact(k.id, k.etat === 'ok' ? 'bloque' : 'ok')}>{k.etat === 'ok' ? 'Bloquer' : 'Débloquer'}</button><button className="ic" aria-label={`Supprimer ${k.prenom} des contacts`} onClick={() => contact(k.id, 'retire')}><Icone n="x" /></button></div>)}
+        {surs.map((k) => <div className="li nu" key={k.id}><Visage n={k.avatar} taille="p" /><div><b>{k.prenom}</b><p>{k.etat === 'bloque' ? 'Bloqué' : !k.accordAutre ? "Attend l'accord de l'autre parent" : k.genre === 'enfant' ? `Enfant de ${k.parents}` : k.email}</p></div><button className={`mini${k.etat === 'ok' ? ' non' : ''}`} onClick={() => contact(k.id, k.etat === 'ok' ? 'bloque' : 'ok')}>{k.etat === 'ok' ? 'Bloquer' : 'Débloquer'}</button><button className="ic" aria-label={`Supprimer ${k.prenom} des contacts`} onClick={() => { setEffacer(false); setOter(k) }}><Icone n="x" /></button></div>)}
         {fratrie.map((x) => <div className="li nu" key={x.id}><Visage n={x.avatar} taille="p" /><div><b>{x.prenom}</b><p>Ton autre enfant</p></div><button className="mini" onClick={() => contact(x.id, 'ok')}>Ajouter</button></div>)}
         <button className="btn ok pl mg" onClick={() => setInviter(true)}>Inviter quelqu'un</button></section>
+      {siennes.length > 0 && <section className="sec"><h3>Discussions de {e.prenom}</h3>
+        {siennes.map((x) => <div className="li nu" key={x.id}><VisageConv e={vuParElle} c={x} taille="p" /><div><b>{x.type === 'groupe' ? x.nom : nomConv(vuParElle, x)}</b><p>{x.type === 'groupe' ? 'Groupe : ' + nomConv(vuParElle, { ...x, type: 'prive' }) : 'À deux'}</p></div><button className="mini" onClick={() => c.aller({ onglet: 'disc', conv: x.id })}>Lire</button><button className="ic" aria-label={`Supprimer la discussion ${nomConv(etat, x)}`} onClick={() => setConv(x)}><Icone n="x" /></button></div>)}</section>}
+      {oter && <Feuille titre={`Supprimer ${oter.prenom} ?`} fermer={() => setOter(null)}><p>{e.prenom} et {oter.prenom} ne pourront plus s'écrire, et ne seront plus ensemble dans un groupe. Pour revenir en arrière, il faudra une nouvelle invitation.</p>
+        <Interrupteur titre="Effacer aussi leurs discussions" aide="Messages et photos effacés pour de bon, pour tout le monde. Sinon, tu gardes l'historique." valeur={effacer} changer={setEffacer} />
+        <Formulaire danger bouton="Supprimer" envoyer={async () => { await poster(`/enfants/${e.id}/contacts/${oter.id}`, { etat: 'retire', effacer }); await c.rafraichir(); setOter(null) }} /></Feuille>}
+      {conv && <Feuille titre="Supprimer la discussion ?" fermer={() => setConv(null)}><p>Tous ses messages, photos et vidéos seront effacés pour tout le monde, historique compris.</p><Formulaire danger bouton="Tout supprimer" envoyer={async () => { await appel('DELETE', `/conversations/${conv.id}`); await c.rafraichir(); setConv(null) }} /></Feuille>}
       {inviter && <Inviter e={e} fermer={() => setInviter(false)} />}
     </>
   )

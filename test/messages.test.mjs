@@ -103,3 +103,15 @@ test("photo reçue : l'enfant ne sait rien tant que son parent n'a pas dit oui",
   const t = await photo(mamie, g); ok(await decider(maman, t, false)); assert.deepEqual([await dans(lou, t.id), await dans(maman, t.id)], [false, true])
   const u = await photo(mamie, g); ok(await mamie.f('DELETE', `/api/messages/${u.id}`)); assert.equal((await maman.get('/api/etat')).demandes.length, 0); assert.equal((await decider(maman, u, true)).statut, 404); assert.equal(await dans(lou, u.id), false)
 })
+
+test('supprimer un contact le sort des groupes, et efface leurs discussions si le parent le demande', async () => {
+  const mamanId = (await maman.get('/api/etat')).moi.id, mamieId = (await mamie.get('/api/etat')).moi.id, liste = async (n) => (await n.get('/api/etat')).conversations.map((c) => c.id)
+  const g = ok(await maman.post('/api/conversations', { membres: [louId, mamieId], nom: 'À trois' })).id; ok(await mamie.post(`/api/conversations/${g}/messages`, { texte: 'coucou' }))
+  ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'retire' }))
+  assert.deepEqual((await maman.get('/api/etat')).conversations.find((c) => c.id === g).membres.sort(), [mamanId, louId].sort()); assert.equal((await liste(mamie)).includes(g), false); assert.ok((await liste(maman)).includes(disc), "le parent garde l'historique")
+  assert.equal((await liste(lou)).includes(disc), false); assert.equal((await lou.f('DELETE', `/api/conversations/${g}`)).statut, 423); ok(await maman.f('DELETE', `/api/conversations/${g}`)); assert.equal((await liste(lou)).includes(g), false)
+  // Mamie revient, puis tout est effacé
+  const jeton = (await maman.post(`/api/enfants/${louId}/invitations`, { type: 'proche' })).lien.split('=')[1]; ok(await mamie.post('/api/invitation/accepter', { jeton })); ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'ok' }))
+  const h = ok(await maman.post('/api/conversations', { membres: [louId, mamieId], nom: 'Encore' })).id
+  ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'retire', effacer: true })); for (const x of [disc, h]) assert.equal((await liste(maman)).includes(x), false)
+})

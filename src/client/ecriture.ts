@@ -33,6 +33,13 @@ export function corrigerLocal(t: string, prenoms: string[]) {
   return { phrase, mots }
 }
 const memoire = new Map<string, { phrase: string; mots: Idee[] }>(); let pause = 0
+/** Même phrase, à l'apostrophe ou aux espaces près ? */
+const net = (t: string) => t.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
+/** Relit le message d'un adulte. Rend null s'il n'y a rien à corriger, et abandonne si l'IA tarde trop. */
+export async function relireAdulte(t: string): Promise<string | null> {
+  const r = await Promise.race([corrigerIA(t), new Promise<never>((_, ko) => setTimeout(() => ko(new Error('lent')), 9000))])
+  return net(r.phrase) === net(t) ? null : r.phrase
+}
 export async function corrigerIA(t: string) {
   if (memoire.has(t)) return memoire.get(t)!
   if (Date.now() < pause) throw new Error('pause')

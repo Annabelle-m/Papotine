@@ -164,3 +164,4 @@ label.sw.grand{padding:12px 0}.sw.grand b{font-size:20px;display:block}.sw.grand
 @keyframes pt{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-5px)}}
 /* La syllabe lue doit ressortir aussi sur les bulles et les mots déjà jaunes */
 .sy.joue{box-shadow:0 0 0 3px var(--jaune)}.ms.moi .sy.joue,mark .sy.joue{background:var(--nuit);color:#fff;box-shadow:0 0 0 3px var(--nuit)}.sy.joue i{color:inherit}
+.sansfaute{font-size:18px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}

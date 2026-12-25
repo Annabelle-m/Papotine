@@ -24,7 +24,7 @@ export type Fiche = { id: string; prenom: string; avatar: number; etat: 'actif' 
 export type Alerte = { id: string; enfant: string; genre: 'banni' | 'alerte' | 'acces'; auteur: string | null; conv: string | null; texte: string; mots: string[]; cree: number; lu: boolean }
 type Base = { conversations: Conv[]; joignables: string[]; personnes: Record<string, { prenom: string; avatar: number; genre: 'adulte' | 'enfant' }> }
 export type EtatEnfant = Base & { moi: { id: string; prenom: string; pseudo: string; avatar: number; genre: 'enfant' }; aides: Aides }
-export type EtatAdulte = Base & { moi: { id: string; prenom: string; avatar: number; genre: 'adulte'; email: string }; enfants: Fiche[]; demandes: Msg[]; alertes: Alerte[]; ia: boolean }
+export type EtatAdulte = Base & { moi: { id: string; prenom: string; avatar: number; genre: 'adulte'; email: string; corriger: boolean }; enfants: Fiche[]; demandes: Msg[]; alertes: Alerte[]; ia: boolean }
 export type Etat = EtatEnfant | EtatAdulte
 
 export const quoi = (e: Etat, id: string | null) => (id && e.personnes[id]) || { prenom: 'Ancien contact', avatar: 0, genre: 'adulte' as const }

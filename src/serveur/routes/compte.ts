@@ -81,6 +81,7 @@ export const compte: Route[] = [
   ['POST', '/api/deconnexion', 'compte', (c, d) => { c.fermerSessions('jeton = ?', d.session.jeton); return json({ ok: true }, 200, { 'set-cookie': temoin('', 0) }) }],
   ['POST', '/api/deconnexion-partout', 'adulte', (c, d) => { c.fermerSessions("personne_id = ? AND genre = 'adulte' AND jeton <> ?", d.moi.id, d.session.jeton) }],
   ['PATCH', '/api/profil', 'adulte', (c, d) => { c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(d.corps, 'prenom', 24, 'Le prénom'), entier(d.corps.avatar, 0, 7, d.moi.avatar), d.moi.id) }],
+  ['POST', '/api/profil/corriger', 'adulte', (c, d) => { c.r.faire('UPDATE identifiants SET corriger = ? WHERE personne_id = ?', d.corps.valeur === true ? 1 : 0, d.moi.id); c.rafraichir([d.moi.id]) }],
   ['POST', '/api/mot-de-passe', 'adulte', async (c, d) => {
     const n = verifierForce(d.corps.nouveau); await confirmerMdp(c, d)
     const h = await hacher(c.env.POIVRE, n)

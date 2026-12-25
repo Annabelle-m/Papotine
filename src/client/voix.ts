@@ -3,7 +3,7 @@
 import { coupes } from '../partage/coupes.ts'
 import Lecture, { type Syllabe } from '../partage/lecture.js'
 
-const DOSSIER = '/voix/b1/', PAQUETS = 128
+const DOSSIER = '/voix/b2/', PAQUETS = 128
 type Paquet = { index: Record<string, [number, number]>; sons: ArrayBuffer }
 const paquets = new Map<string, Promise<Paquet>>(), decodes = new Map<string, AudioBuffer>()
 let ctx: AudioContext | null = null, tour = 0, source: AudioBufferSourceNode | null = null

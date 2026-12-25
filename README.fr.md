@@ -67,11 +67,15 @@ Tout vit dans un seul « Durable Object » Cloudflare, limité à l'Union europ�
 
 Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et dans `src/client/style.css` (« Téléphone, tablette, ordinateur »).
 
+## Mises à jour
+
+L'appli ouverte vérifie s'il existe une nouvelle version et se recharge quand on y revient, ou après une minute sans y toucher (`src/client/maj.ts`). Ne pas supprimer l'icône de la tablette de l'enfant : cela efface son association.
+
 ## La voix
 
 Les mots courants et les syllabes sont enregistrés d'avance dans `public/voix`, avec la voix « siwis » de Piper. L'appli les joue depuis l'appareil : aucun message n'est envoyé à un service de voix. Un mot inconnu est lu syllabe par syllabe.
 
-Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour la refaire : `scripts/voix/liste.mjs`, puis `scripts/voix/generer.py`. Changer alors le dossier `b1`, ici et dans `src/client/voix.ts`, car les fichiers sont gardés un an par les navigateurs.
+Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour la refaire : `scripts/voix/liste.mjs`, puis `scripts/voix/generer.py`. Changer alors le dossier `b2`, ici et dans `src/client/voix.ts`, car les fichiers sont gardés un an par les navigateurs.
 
 ## Ce qui protège l'enfant
 
@@ -82,7 +86,7 @@ Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour 
 - **Mots.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.
 - **Messages modifiés ou supprimés.** Chacun ne touche qu'aux siens. Un message supprimé disparaît pour tout le monde, sauf pour les parents des enfants de la discussion, qui relisent aussi les anciennes versions. L'appli le dit dans chaque discussion.
 - **Notifications.** Elles ne citent jamais un message, car elles s'affichent sur un écran verrouillé.
-- **IA.** Coupée au départ. Si un parent l'active, le texte tapé est envoyé à Cloudflare sans le nom de l'enfant.
+- **IA.** Coupée au départ pour l'enfant. Si un parent l'active, le texte tapé est envoyé à Cloudflare sans le nom de l'enfant. Pour les adultes, elle relit par défaut l'orthographe des messages destinés à un enfant ; chacun peut la couper dans son profil.
 - **Compte.** Pas d'inscription libre. Mots de passe hachés avec un « poivre » gardé hors de la base. Session illisible par le JavaScript, refus des autres sites, aucun script extérieur.
 
 ## Ce qu'il faut savoir

@@ -19,7 +19,8 @@ With every aid turned off, Papotine is a regular messaging app.
 
 ### For parents
 
-- Invite, approve, block or remove contacts
+- Invite, approve, block or remove contacts, and delete any of their child's conversations
+- Get their own spelling checked before a child reads the message
 - Approve or refuse each photo and video a child wants to send, and each one sent to them
 - Read their child's conversations, including edited and deleted messages, and write in them
 - Choose masked words (shown as `***`) and alert words
@@ -62,7 +63,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 29 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 30 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 
@@ -103,7 +104,8 @@ The code is written in French. Start with `coeur.ts`, then `regles.ts`.
 - **Masked words.** The server masks them before delivery, and again when a message is edited.
 - **Deleted messages** disappear for everyone except the parents of the children in the conversation, who can also see earlier versions of edited messages. The app says so in each conversation.
 - **Notifications** never contain message text.
-- **AI is off by default.** If a parent enables it, the text the child types is sent to Cloudflare Workers AI. The child's name is not added to the request.
+- **AI is off by default for children.** If a parent enables it, the text the child types is sent to Cloudflare Workers AI. The child's name is not added to the request.
+- **Adults' messages to a child are proofread by the same AI by default**, so the child does not learn a mistake. Each adult can turn it off in their profile.
 - **Data location.** The database is restricted to the European Union.
 
 ### Known limits
