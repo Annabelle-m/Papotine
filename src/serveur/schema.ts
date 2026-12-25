@@ -1,0 +1,24 @@
+/** La base (SQLite). Aucun mot de passe, code ou jeton n'y est lisible : seulement des empreintes. */
+export const SCHEMA = [
+  `CREATE TABLE personnes (id TEXT PRIMARY KEY, genre TEXT NOT NULL CHECK (genre IN ('adulte','enfant')), prenom TEXT NOT NULL, avatar INTEGER NOT NULL DEFAULT 0, etat TEXT NOT NULL DEFAULT 'actif' CHECK (etat IN ('actif','pause')), cree INTEGER NOT NULL)`,
+  `CREATE TABLE identifiants (personne_id TEXT PRIMARY KEY REFERENCES personnes(id) ON DELETE CASCADE, email TEXT NOT NULL UNIQUE, mdp TEXT NOT NULL, secours TEXT NOT NULL)`,
+  `CREATE TABLE enfants (personne_id TEXT PRIMARY KEY REFERENCES personnes(id) ON DELETE CASCADE, images TEXT NOT NULL, code_parent TEXT NOT NULL, aides TEXT NOT NULL)`,
+  `CREATE TABLE responsables (enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, adulte_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, principal INTEGER NOT NULL DEFAULT 0, etat TEXT NOT NULL CHECK (etat IN ('ok','attente')), PRIMARY KEY (enfant_id, adulte_id))`,
+  // Une ligne = la décision du parent de CET enfant. Entre deux enfants, il faut donc deux lignes « ok ».
+  `CREATE TABLE contacts (enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, autre_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, etat TEXT NOT NULL CHECK (etat IN ('ok','attente','bloque')), PRIMARY KEY (enfant_id, autre_id))`,
+  `CREATE TABLE invitations (jeton TEXT PRIMARY KEY, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, type TEXT NOT NULL CHECK (type IN ('proche','parent','enfant')), par TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, expire INTEGER NOT NULL)`,
+  `CREATE TABLE sessions (jeton TEXT PRIMARY KEY, sid TEXT NOT NULL UNIQUE, genre TEXT NOT NULL CHECK (genre IN ('adulte','appareil')), personne_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, libelle TEXT NOT NULL, vu INTEGER NOT NULL, expire INTEGER NOT NULL, ouvert_jusqua INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE associations (code TEXT PRIMARY KEY, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, expire INTEGER NOT NULL)`,
+  `CREATE TABLE tentatives (cle TEXT PRIMARY KEY, nb INTEGER NOT NULL, attendre INTEGER NOT NULL, maj INTEGER NOT NULL)`,
+  `CREATE TABLE conversations (id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('prive','groupe')), nom TEXT NOT NULL DEFAULT '', cree INTEGER NOT NULL)`,
+  `CREATE TABLE membres (conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, personne_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, lu INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (conv_id, personne_id))`,
+  `CREATE TABLE medias (id TEXT PRIMARY KEY, genre TEXT NOT NULL, mime TEXT NOT NULL, taille INTEGER NOT NULL)`,
+  `CREATE TABLE medias_blocs (media_id TEXT NOT NULL REFERENCES medias(id) ON DELETE CASCADE, n INTEGER NOT NULL, octets BLOB NOT NULL, PRIMARY KEY (media_id, n))`,
+  `CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conv_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, auteur TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, texte TEXT NOT NULL, masque TEXT NOT NULL, media_id TEXT, etat TEXT NOT NULL CHECK (etat IN ('ok','attente','refuse')), exclus TEXT NOT NULL DEFAULT '[]', cree INTEGER NOT NULL)`,
+  `CREATE INDEX messages_conv ON messages (conv_id, id)`,
+  `CREATE INDEX messages_attente ON messages (etat) WHERE etat = 'attente'`,
+  `CREATE TABLE mots (enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, liste TEXT NOT NULL CHECK (liste IN ('bannis','alertes')), rang INTEGER NOT NULL, mot TEXT NOT NULL, PRIMARY KEY (enfant_id, liste, rang))`,
+  `CREATE TABLE alertes (id TEXT PRIMARY KEY, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, genre TEXT NOT NULL, auteur TEXT, conv_id TEXT, texte TEXT NOT NULL, mots TEXT NOT NULL, cree INTEGER NOT NULL, lu INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX alertes_enfant ON alertes (enfant_id, cree)`,
+  `CREATE TABLE abonnements (point TEXT PRIMARY KEY, sid TEXT NOT NULL REFERENCES sessions(sid) ON DELETE CASCADE, personne_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL)`
+]
