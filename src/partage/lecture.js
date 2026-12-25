@@ -6,6 +6,7 @@ const Lecture = /*@__PURE__*/ (() => {
   // Mots irréguliers : "lettres:son", "-" = muet
   const EX = {
     bientôt:'b:b i:i en:in t:t ô:o t:-', ai:'ai:é', riz:'r:r i:i z:-', œuf:'œu:eu f:f', œufs:'œu:eu fs:-', bœufs:'b:b œu:eu fs:-',
+    femmes:'f:f e:a mm:m es:-', seconde:'s:s e:e c:g on:on d:d e:-', secondes:'s:s e:e c:g on:on d:d es:-', bonheur:'b:b o:o n:n h:- eu:eu r:r', comptes:'c:k om:on p:- t:t es:-', zoo:'z:z oo:o', gars:'g:g a:a rs:-', faisant:'f:f ai:e s:z an:an t:-', juin:'j:j u:w in:in',
     femme:'f:f e:a mm:m e:-', monsieur:'m:m on:e s:s i:y eu:eu r:-', messieurs:'m:m e:é ss:s i:y eu:eu rs:-',
     oui:'ou:w i:i', ouais:'ou:w ai:è s:-', eu:'eu:u', six:'s:s i:i x:s', dix:'d:d i:i x:s', sept:'s:s e:è p:- t:t', huit:'h:- ui:ui t:t',
     dixième:'d:d i:i x:z i:y è:è m:m e:-', sixième:'s:s i:i x:z i:y è:è m:m e:-', deuxième:'d:d eu:eu x:z i:y è:è m:m e:-',
@@ -20,9 +21,11 @@ const Lecture = /*@__PURE__*/ (() => {
     pizza:'p:p i:i zz:dz a:a', maman:'m:m a:a m:m an:an', examen:'e:è x:gz a:a m:m en:in', août:'a:- oû:ou t:t', poêle:'p:p oê:oi l:l e:-', faisait:'f:f ai:e s:z ai:è t:-', faisons:'f:f ai:e s:z on:on s:-', sculpture:'s:s c:k u:u l:l p:- t:t u:u r:r e:-', compte:'c:k om:on p:- t:t e:-', compter:'c:k om:on p:- t:t er:é', gentil:'g:j en:an t:t i:i l:-', outil:'ou:ou t:t i:i l:-', fusil:'f:f u:u s:z i:i l:-', sourcil:'s:s ou:ou r:r c:s i:i l:-', yaourt:'y:y a:a ou:ou r:r t:t', suis:'s:s ui:ui s:-', ok:'o:o k:k é:é',ski:'s:s k:k i:i', maïs:'m:m a:a ï:i s:s', scie:'sc:s i:i e:-', papa:'p:p a:a p:p a:a', parfum:'p:p a:a r:r f:f um:in', lits:'l:l i:i ts:-',cahier:'c:k a:a h:- i:y er:é', cahiers:'c:k a:a h:- i:y er:é s:-', essuyer:'e:è ss:s u:ui y:y er:é', bonhomme:'b:b o:o n:n h:- o:o mm:m e:-', short:'sh:ch o:o r:r t:t', tee:'t:t ee:i', chewing:'ch:ch ew:ou i:i ng:n', cassis:'c:k a:a ss:s i:i s:s', noël:'n:n o:o ë:è l:l', œil:'œ:eu il:y', oeil:'oe:eu il:y', orgueil:'o:o r:r gu:g e:eu il:y'
   };
   // Consonnes finales qui se prononcent
-  const FIN = new Set('bus ours os sens cactus hélas mars ouest net cet zut brut direct test sud gaz cap stop slip top index as autobus jadis virus maths lynx but chut cet sac'.split(' '));
+  const FIN = new Set('bus ours os sens cactus hélas mars ouest net internet processus cet zut brut direct test sud gaz cap stop slip top index as autobus jadis virus maths lynx but chut cet sac'.split(' '));
   const ERC = new Set('mer fer hiver cher ver hier amer enfer super cuiller laser poster hamster tiger scooter master cancer'.split(' '));
   const NOMS_ENT = new Set('content souvent vent dent argent cent absent présent parent accident serpent différent lent intelligent urgent patient évident récent client excellent violent talent agent innocent prudent président continent couvent torrent'.split(' '));
+  // Verbes au pluriel, reconnaissables même tout seuls
+  const VERBES_ENT = /(ai|oi)ent$|^(peuvent|veulent|doivent|savent|disent|lisent|écrivent|boivent|vivent|suivent|mettent|prennent|apprennent|comprennent|viennent|reviennent|tiennent|mangent|jouent|parlent|chantent|dansent|regardent|arrivent|restent|passent|donnent|trouvent|cherchent|marchent|tombent|adorent|pensent|partent|sortent|sentent|attendent|entendent|perdent|courent|rigolent|pleurent|crient|rient|voient|croient)$/
   const VERBES_MENT = /^(aim|dorm|ferm|form|anim|calm|charm|arm|enferm|chôm|fum|allum|parfum|ram|sem|entam|exprim|s'exprim|réclam)ent$/;
   const VOY = 'aeiouyàâäéèêëîïôöùûüœæ';
   const isV = c => !!c && VOY.includes(c);
@@ -35,7 +38,8 @@ const Lecture = /*@__PURE__*/ (() => {
     if (/^(l|d|m|t|s|c)es$/.test(w)) return [tok(w[0], w[0] === 'c' ? 's' : w[0]), tok('es', 'é')];
     const pluriel = ctx && ctx.pluriel;
     const base = w.replace(/s$/, '');
-    if (/[^aeiou]?ent$/.test(w) && w.length > 4 && !NOMS_ENT.has(w) && !/(i|v)ent$/.test(w.slice(0, 5)) && (VERBES_MENT.test(w) || (pluriel && !/ment$/.test(w))) ) cut(3);
+    if (VERBES_ENT.test(w)) cut(3);
+    else if (/[^aeiou]?ent$/.test(w) && w.length > 4 && !NOMS_ENT.has(w) && !/(i|v)ent$/.test(w.slice(0, 5)) && (VERBES_MENT.test(w) || (pluriel && !/ment$/.test(w))) ) cut(3);
     else if (FIN.has(w) || ERC.has(w)) {}
     else {
       const reste = n => /[aeiouyàâéèêëîïôùûœ]/.test(w.slice(0, end - n).replace(/^qu|(?<=g)u$/, '').replace(/^qu$/, ''));
@@ -67,6 +71,9 @@ const Lecture = /*@__PURE__*/ (() => {
       if (c === 'e' && /^(eil(s?$)|eill)/.test(R)) { add('e', 'è'); continue; }
       if (S.startsWith('oin') && !isV(w[i + 3])) { add('oin', 'oin'); continue; }
       if (/^o[iî]/.test(S)) { add(S.slice(0, 2), 'oi'); continue; }
+      if (S.startsWith('oyen') && at(4)) { add('o', 'oi'); add('y', 'y'); add('en', 'in'); continue; }
+      if (S.startsWith('oo')) { add('oo', 'ou'); continue; }
+      if (/^emment/.test(R)) { add('e', 'a'); continue; }
       if (S.startsWith('oy') && isV(nn)) { add('o', 'oi'); add('y', 'y'); continue; }
       if (S.startsWith('ay') && isV(nn)) { add('a', 'è'); add('y', 'y'); continue; }
       if (S.startsWith('uy') && isV(nn)) { add('u', 'ui'); add('y', 'y'); continue; }
@@ -93,6 +100,8 @@ const Lecture = /*@__PURE__*/ (() => {
         if (S === 'ez') { add('ez', 'é'); continue; }
         if (S === 'er' && /^s?$/.test(tail) && !ERC.has(base) && !/^(vers|envers|divers|univers|travers)$/.test(w)) { add('er', 'é'); continue; }
         const a = w[i + 1], b = w[i + 2];
+        if (/^ech[nr]/.test(R)) { add('e', 'è'); continue; }
+        if (i === 1 && /^ress/.test(w)) { add('e', 'e'); continue; }
         if (!isV(a) && (a === 'x' || i + 2 >= end || a === b)) { add('e', 'è'); continue; }
         if (!isV(a) && !isV(b) && !/^([bcdfgptv][rl]|ch|ph|th|gn)/.test(w.slice(i + 1))) { add('e', 'è'); continue; }
         add('e', 'e'); continue;
@@ -110,7 +119,7 @@ const Lecture = /*@__PURE__*/ (() => {
       if ('uùûü'.includes(c)) { add(c, 'u'); continue; }
       // consonnes
       if (S.startsWith('sch')) { add('sch', 'ch'); continue; }
-      if (S.startsWith('ch')) { add('ch', w[i + 2] === 'r' ? 'k' : 'ch'); continue; }
+      if (S.startsWith('ch')) { add('ch', 'rn'.includes(w[i + 2] || '-') ? 'k' : 'ch'); continue; }
       if (S.startsWith('sh')) { add('sh', 'ch'); continue; }
       if (S.startsWith('ph')) { add('ph', 'f'); continue; }
       if (S.startsWith('th')) { add('th', 't'); continue; }
@@ -180,6 +189,11 @@ const Lecture = /*@__PURE__*/ (() => {
       return { k: 'que', g: 'gue', s: co.length > 1 ? 'se' : 'sse', y: v === 'i' ? 'lle' : 'ille', ks: 'xe', t: co.length > 1 ? 'te' : 'tte' }[p] || p + 'e'; }).join('');
     return r;
   }
+  // Clé des sons de la syllabe, pour retrouver son enregistrement : « ch.o », « l.a »
+  function sons(S) {
+    const T = S.filter(x => x.t !== 'M'), v = T.findIndex(x => x.t === 'V'), fin = T[v + 1] && T[v + 1].p;
+    return T.map((x, i) => i !== v || !fin || fin === 'z' ? x.p : x.p === 'o' && x.g.toLowerCase() === 'o' ? 'O' : x.p === 'eu' ? 'EU' : x.p).join('.');
+  }
   const cache = new Map();
   function mot(brut, ctx) {
     const key = brut + (ctx && ctx.pluriel ? '|p' : ''); if (cache.has(key)) return cache.get(key);
@@ -188,7 +202,7 @@ const Lecture = /*@__PURE__*/ (() => {
     else if (m = /^(qu|[ldjcmtsn])'(.+)$/.exec(w)) T = [tok(m[1] + "'", m[1] === 'qu' ? 'k' : m[1] === 'c' ? 's' : m[1])].concat(parse(m[2], ctx));
     else T = parse(w, ctx);
     let i = 0; T.forEach(x => { x.g = brut.substr(i, x.g.length); i += x.g.length; });
-    const res = couper(T).map(S => ({ parts: S.map(x => ({ g: x.g, muet: x.t === 'M' })), son: son(S) }));
+    const res = couper(T).map(S => ({ parts: S.map(x => ({ g: x.g, muet: x.t === 'M' })), son: son(S), ph: sons(S) }));
     if (cache.size > 3000) cache.clear(); cache.set(key, res); return res;
   }
   const MOT = /[\p{L}]+(?:['’][\p{L}]+)*/gu;

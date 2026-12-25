@@ -3,7 +3,7 @@ import { IMAGES, NB_IMAGES } from '../partage/images.ts'
 import Lecture, { type Syllabe } from '../partage/lecture.js'
 import { ErreurApi } from './api.ts'
 import { Icone, NB_VISAGES, Visage } from './dessins.tsx'
-import { dire } from './voix.ts'
+import { direMot, direSyllabe } from './voix.ts'
 
 /** Écran assez large pour deux volets côte à côte (tablette, ordinateur). Même largeur que dans style.css. */
 const LARGE = matchMedia('(min-width: 740px)')
@@ -74,7 +74,7 @@ export function NouvellesImages({ enregistrer }: { enregistrer: (a: number[], b:
 /* ---------- Syllabes : un trait par syllabe, lettres muettes en gris ---------- */
 export function MotSyl({ mot, syl, choisir }: { mot: string; syl: Syllabe[]; choisir?: (m: string) => void }) {
   const [joue, setJoue] = useState(-1)
-  const lire = async (i: number) => { choisir?.(mot); setJoue(i); try { await dire(syl[i].son, 0.75) } catch (e) { erreur(e) } setJoue((x) => (x === i ? -1 : x)) }
+  const lire = async (i: number) => { choisir?.(mot); setJoue(i); try { await direSyllabe(syl[i]) } catch (e) { erreur(e) } setJoue((x) => (x === i ? -1 : x)) }
   return <span className="mt">{syl.map((s, i) => <span key={i} role="button" className={`sy${i % 2 ? ' b' : ''}${joue === i ? ' joue' : ''}`} onClick={() => lire(i)}>{s.parts.map((p, k) => (p.muet ? <i key={k}>{p.g}</i> : p.g))}</span>)}</span>
 }
 export const TexteSyl = ({ t, choisir, change }: { t: string; choisir?: (m: string) => void; change?: Set<string> }) => (
@@ -83,11 +83,11 @@ export const TexteSyl = ({ t, choisir, change }: { t: string; choisir?: (m: stri
 /** Le mot en grand, à écouter syllabe par syllabe. */
 export function Loupe({ mot, fermer }: { mot: string; fermer: () => void }) {
   const syl = Lecture.mot(mot), [joue, setJoue] = useState(-1)
-  const tout = async () => { for (let i = 0; i < syl.length; i++) { setJoue(i); try { if (!(await dire(syl[i].son, 0.7))) break } catch (e) { erreur(e); break } } setJoue(-1) }
+  const tout = async () => { for (let i = 0; i < syl.length; i++) { setJoue(i); try { if (!(await direSyllabe(syl[i]))) break } catch (e) { erreur(e); break } } setJoue(-1) }
   return (
     <div className="loupe">
-      <div className="gd"><span className="mt">{syl.map((s, i) => <span key={i} role="button" className={`sy${i % 2 ? ' b' : ''}${joue === i ? ' joue' : ''}`} onClick={() => dire(s.son, 0.7).catch(erreur)}>{s.parts.map((p, k) => (p.muet ? <i key={k}>{p.g}</i> : p.g))}</span>)}</span><button className="ic" onClick={fermer} aria-label="Fermer"><Icone n="x" /></button></div>
-      <div className="rg">{syl.length > 1 && <button className="btn" onClick={tout}>Syllabe par syllabe</button>}<button className="btn ok" onClick={() => dire(mot, 0.8).catch(erreur)}><Icone n="son" />Tout le mot</button></div>
+      <div className="gd"><span className="mt">{syl.map((s, i) => <span key={i} role="button" className={`sy${i % 2 ? ' b' : ''}${joue === i ? ' joue' : ''}`} onClick={() => direSyllabe(s).catch(erreur)}>{s.parts.map((p, k) => (p.muet ? <i key={k}>{p.g}</i> : p.g))}</span>)}</span><button className="ic" onClick={fermer} aria-label="Fermer"><Icone n="x" /></button></div>
+      <div className="rg">{syl.length > 1 && <button className="btn" onClick={tout}>Syllabe par syllabe</button>}<button className="btn ok" onClick={() => direMot(mot).catch(erreur)}><Icone n="son" />Tout le mot</button></div>
     </div>
   )
 }

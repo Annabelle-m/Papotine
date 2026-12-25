@@ -5,3 +5,4 @@ dist
 *.log
 .prod.vars
 wrangler.test-*.jsonc
+__pycache__
