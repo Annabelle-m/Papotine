@@ -5,6 +5,7 @@ import { empreinte, jeton, lireTemoin, temoin } from './securite.ts'
 import { pousser, type Abonnement, type Notif } from './push.ts'
 import { Regles, type Personne } from './regles.ts'
 import { ACCORDS, DECISIONS, HISTORIQUE, SCHEMA } from './schema.ts'
+import { NOUVEAUX_BANNIS } from '../partage/mots.ts'
 import { compte } from './routes/compte.ts'
 import { famille, peutEcrire } from './routes/famille.ts'
 import { discussions } from './routes/discussions.ts'
@@ -41,7 +42,7 @@ export class Coeur extends DurableObject<Env> {
       if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'personnes'")) ctx.storage.transactionSync(() => SCHEMA.forEach((s) => ctx.storage.sql.exec(s)))
       if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'versions'")) ctx.storage.transactionSync(() => HISTORIQUE.forEach((s) => ctx.storage.sql.exec(s)))
       if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'accords'")) ctx.storage.transactionSync(() => ACCORDS.forEach((s) => ctx.storage.sql.exec(s)))
-      if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'decisions'")) ctx.storage.transactionSync(() => DECISIONS.forEach((s) => ctx.storage.sql.exec(s)))
+      if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'decisions'")) ctx.storage.transactionSync(() => { DECISIONS.forEach((s) => ctx.storage.sql.exec(s)); this.r.ajouterBannis(NOUVEAUX_BANNIS) })
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(maintenant() + JOUR)
     })
   }

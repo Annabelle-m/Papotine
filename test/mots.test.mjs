@@ -39,3 +39,7 @@ test('mots déguisés et mots découpés sur plusieurs messages', () => {
   assert.deepEqual(r(['06 12', '34 56 78'], ALERTES, true), ['un numéro', 0, 1]); assert.deepEqual(r(['mamie@', 'gmail.com'], ALERTES, true)?.[0], 'une adresse e-mail')
   for (const l of [['On va à la mer', 'de Bretagne'], ['bonjour', 'ça va'], ['parc', 'on mange'], ['J', "ai", 'faim'], ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]) assert.equal(r(l, [...BANNIS, ...ALERTES], true), null, l.join('|'))
 })
+test('nouveaux mots bannis, sans confondre « baisse » et « baise »', () => {
+  for (const t of ['zizi', 'Zizis', 'baise', 'baiser', 'sexe', 'vulve', 'pénis', 'PENIS', 'z i z i', 's3xe']) assert.equal(masquer(t, BANNIS), '***', t)
+  for (const t of ['baisse le son', 'il faut baisser la tête', 'la température a baissé', 'un bisou', 'le sixième', 'plusieurs bises', 'pénible']) assert.equal(masquer(t, BANNIS), t)
+})
