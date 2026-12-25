@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { lire, quandSessionPerdue, type Moi } from './api.ts'
+import { Pause } from './Pause.tsx'
 import { Espace } from './Espace.tsx'
 import { pastille } from './notifications.ts'
 import { Accueil, Verrou, VerrouAdulte } from './Seuil.tsx'
@@ -22,6 +23,7 @@ export function App() {
     <>
       {!moi ? <div className="seuil"><div className="carte centre"><h1>Papotine</h1><p>{panne || 'Ouverture…'}</p>{panne && <button className="btn ok" onClick={recharger}>Réessayer</button>}</div></div>
         : moi.role === 'visiteur' ? <Accueil installe={moi.installe} entrer={recharger} />
+        : moi.role === 'enfant' && moi.reste > 0 && !moi.pause ? <Pause key={Math.round((Date.now() + moi.reste) / 60_000)} moi={moi} entrer={recharger} />
         : moi.role === 'enfant' && !moi.ouvert ? <Verrou moi={moi} entrer={recharger} />
         : moi.role === 'adulte' && !moi.ouvert ? <VerrouAdulte moi={moi} entrer={recharger} />
         : <Espace key={moi.role} role={moi.role} recharger={recharger} />}

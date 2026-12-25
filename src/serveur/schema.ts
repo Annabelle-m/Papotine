@@ -32,3 +32,16 @@ export const HISTORIQUE = [
   `CREATE TABLE versions (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, texte TEXT NOT NULL, masque TEXT NOT NULL, cree INTEGER NOT NULL)`,
   `CREATE INDEX versions_message ON versions (message_id)`
 ]
+
+/** Une photo reçue attend l'accord d'un parent de CHAQUE enfant : une ligne tant qu'il n'a pas dit oui. Pas de ligne : l'enfant la voit. */
+export const ACCORDS = [
+  `CREATE TABLE accords (message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, etat TEXT NOT NULL DEFAULT 'attente' CHECK (etat IN ('attente','non')), PRIMARY KEY (message_id, enfant_id))`,
+  `CREATE INDEX accords_enfant ON accords (enfant_id, etat)`,
+  // Relire l'orthographe d'un adulte avant qu'un enfant lise son message
+  `ALTER TABLE identifiants ADD COLUMN corriger INTEGER NOT NULL DEFAULT 1`,
+  // Discussion supprimée par un adulte, pour lui seul : ce qui précède `efface` ne s'affiche plus chez lui
+  `ALTER TABLE membres ADD COLUMN efface INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE membres ADD COLUMN cachee INTEGER NOT NULL DEFAULT 0`,
+  // Temps d'écran. limite et pause en minutes (pause 0 : jusqu'au lendemain matin), le reste en millisecondes
+  `CREATE TABLE ecran (enfant_id TEXT PRIMARY KEY REFERENCES personnes(id) ON DELETE CASCADE, limite INTEGER NOT NULL DEFAULT 0, pause INTEGER NOT NULL DEFAULT 0, utilise INTEGER NOT NULL DEFAULT 0, dernier INTEGER NOT NULL DEFAULT 0, jusqua INTEGER NOT NULL DEFAULT 0, averti INTEGER NOT NULL DEFAULT 0)`
+]

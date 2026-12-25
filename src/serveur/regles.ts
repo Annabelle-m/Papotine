@@ -4,6 +4,7 @@ import { BANNIS, ALERTES, coordonnees, masquer, trouver } from '../partage/mots.
 export type Personne = { id: string; genre: 'adulte' | 'enfant'; prenom: string; avatar: number; etat: 'actif' | 'pause' }
 export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number }
 export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number; modifie: number | null; supprime: number | null }
+export type Ecran = { limite: number; pause: number; utilise: number; dernier: number; jusqua: number; averti: number }
 type Valeur = string | number | null | ArrayBuffer
 
 /** Toutes les règles « qui a le droit de quoi » sont ici, et nulle part ailleurs. */
@@ -66,10 +67,22 @@ export class Regles {
 
   /* ---------- Messages ---------- */
   visible(msg: Message, moi: string): boolean {
+    if (this.un('SELECT 1 FROM membres WHERE conv_id = ? AND personne_id = ? AND efface >= ?', msg.conv_id, moi, msg.id)) return false
     if (msg.auteur === moi) return true
     if (msg.etat !== 'ok') return this.estResponsable(moi, msg.auteur)
-    return !(JSON.parse(msg.exclus) as string[]).includes(moi)
+    if ((JSON.parse(msg.exclus) as string[]).includes(moi)) return false
+    return !this.un('SELECT 1 FROM accords WHERE message_id = ? AND enfant_id = ?', msg.id, moi)
   }
+  /** Mot d'alerte, numéro, adresse ou lien : l'enfant ne lit ce message qu'après son parent. */
+  private aRetenir(enfant: string, texte: string) { return !!texte && (trouver(texte, this.liste(enfant, 'alertes')).length > 0 || coordonnees(texte).length > 0) }
+  /** Une photo, ou un message avec un mot d'alerte : chaque enfant qui le reçoit attend son parent, sauf si c'est ce parent qui l'envoie ou qui vient de l'autoriser. */
+  demanderAccords(msg: Message, photo: boolean, dejaVuePar?: string): string[] {
+    const exclus = JSON.parse(msg.exclus) as string[]
+    const l = this.enfantsDe(msg.conv_id).filter((e) => e !== msg.auteur && !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && !(dejaVuePar && this.estResponsable(dejaVuePar, e)) && (photo || this.aRetenir(e, msg.texte)))
+    l.forEach((e) => this.faire('INSERT OR REPLACE INTO accords (message_id, enfant_id) VALUES (?, ?)', msg.id, e))
+    return l
+  }
+  attendAccord(msg: number) { return this.tous<{ enfant_id: string }>("SELECT enfant_id FROM accords WHERE message_id = ? AND etat = 'attente'", msg).map((x) => x.enfant_id) }
   /** Seuls les parents d'un enfant de la discussion relisent un message supprimé ou ses anciennes versions. */
   historique(moi: string, msg: Message): boolean { return [msg.auteur, ...this.membres(msg.conv_id)].some((x) => this.estResponsable(moi, x)) }
   versions(msg: number) { return this.tous<{ texte: string; cree: number }>('SELECT masque texte, cree FROM versions WHERE message_id = ? ORDER BY id', msg) }
@@ -103,7 +116,7 @@ export class Regles {
   masque(conv: string, texte: string) { return masquer(texte, [...new Set(this.enfantsDe(conv).flatMap((e) => this.liste(e, 'bannis')))]) }
 
   /** Crée les alertes d'un message et renvoie les parents à prévenir. */
-  alerter(msg: Message, enfants: string[]): string[] {
+  alerter(msg: Message, enfants: string[], aValider: string[] = []): string[] {
     const parents = new Set<string>()
     if (!msg.texte) return []
     for (const e of enfants) {
@@ -111,16 +124,27 @@ export class Regles {
       const b = trouver(msg.texte, this.liste(e, 'bannis')), a = trouver(msg.texte, this.liste(e, 'alertes'))
       const mots = [...new Set([...b, ...a].map((t) => t.mot).concat(coordonnees(msg.texte)))]
       if (!mots.length) continue
-      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id)
+      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id, aValider.includes(e)) // déjà demandé au parent : pas une deuxième alerte à lire
       this.responsables(e).forEach((p) => parents.add(p))
     }
     return [...parents]
   }
-  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null) {
-    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant())
+  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null, lu = false) {
+    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree, lu) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant(), lu ? 1 : 0)
   }
 
+  /* ---------- Temps d'écran ---------- */
+  ecran(enfant: string) { return this.un<Ecran>('SELECT limite, pause, utilise, dernier, jusqua, averti FROM ecran WHERE enfant_id = ?', enfant) }
+  /** Fin de la pause en cours, ou 0. */
+  enPause(enfant: string): number { const l = this.ecran(enfant); return l && l.limite && l.jusqua > maintenant() ? l.jusqua : 0 }
+
   /* ---------- Effacements ---------- */
+  /** Un adulte supprime une discussion de SON compte. Entre adultes, quand tout le monde l'a fait, elle est effacée pour de bon. */
+  effacerPourMoi(moi: string, conv: string) {
+    const dernier = this.un<{ i: number | null }>('SELECT MAX(id) i FROM messages WHERE conv_id = ?', conv)?.i ?? 0
+    this.faire('UPDATE membres SET efface = ?1, lu = ?1, cachee = 1 WHERE conv_id = ?2 AND personne_id = ?3', dernier, conv, moi)
+    if (!this.enfantsDe(conv).length && !this.un('SELECT 1 FROM membres WHERE conv_id = ? AND (cachee = 0 OR efface < ?)', conv, dernier)) this.effacerConv(conv)
+  }
   effacerMedia(m: string | null) { if (m) { this.faire('DELETE FROM medias_blocs WHERE media_id = ?', m); this.faire('DELETE FROM medias WHERE id = ?', m) } }
   effacerConv(conv: string) {
     for (const m of this.tous<{ media_id: string | null }>('SELECT media_id FROM messages WHERE conv_id = ? AND media_id IS NOT NULL', conv)) this.effacerMedia(m.media_id)

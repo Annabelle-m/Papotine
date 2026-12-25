@@ -21,6 +21,9 @@ export function CodeSecours({ code, fini }: { code: string; fini: () => void }) 
   return <div className="carte"><h1 className="moyen">Ton code de secours</h1><p>Si tu oublies ton mot de passe, c'est le seul moyen de revenir. Note-le sur papier ou dans ton gestionnaire de mots de passe : il ne s'affichera plus.</p><div className="secours">{code}</div><button className="btn ok pl" onClick={fini}>C'est noté</button></div>
 }
 
+/** Mot de passe oublié : le code de secours en donne un nouveau, avec un nouveau code de secours. */
+const Oubli = ({ fini }: { fini: (secours: string) => void }) => <Formulaire bouton="Changer le mot de passe" envoyer={async (f) => { if (f.get('nouveau') !== f.get('encore')) throw new Error('Les deux mots de passe sont différents.'); fini((await poster<{ secours: string }>('/secours', { email: String(f.get('email')), secours: String(f.get('secours')), nouveau: String(f.get('nouveau')) })).secours) }}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="secours" titre="Code de secours" autoCapitalize="characters" /><Champ nom="nouveau" titre="Nouveau mot de passe, 10 caractères minimum" type="password" autoComplete="new-password" minLength={10} /><Champ nom="encore" titre="Répète le nouveau mot de passe" type="password" autoComplete="new-password" minLength={10} /></Formulaire>
+
 export function Accueil({ installe, entrer }: { installe: boolean; entrer: () => void }) {
   const [jeton] = useState(invitationEnCours), [inv, setInv] = useState<Invitation | null>(null), [secours, setSecours] = useState(''), [err, setErr] = useState('')
   const [vue, setVue] = useState<'choix' | 'connexion' | 'inscription' | 'enfant' | 'oubli'>(jeton || !installe ? 'inscription' : 'choix')
@@ -39,7 +42,7 @@ export function Accueil({ installe, entrer }: { installe: boolean; entrer: () =>
           <Champ nom="prenom" titre="Prénom ou surnom affiché" maxLength={24} placeholder="Maman, Mamie Jo…" /><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="mdp" titre="Mot de passe, 10 caractères minimum" type="password" autoComplete="new-password" minLength={10} /><Champ nom="encore" titre="Répète le mot de passe" type="password" autoComplete="new-password" minLength={10} />
           {!jeton && <Champ nom="installation" titre="Code d'installation" />}<ChoixVisage />
         </Formulaire>{installe && <button className="lienb" onClick={() => setVue('connexion')}>J'ai déjà un compte</button>}</>}
-      {vue === 'oubli' && <><h1 className="moyen">Mot de passe oublié</h1><Formulaire bouton="Changer le mot de passe" envoyer={async (f) => setSecours((await poster<{ secours: string }>('/secours', { email: s(f, 'email'), secours: s(f, 'secours'), nouveau: s(f, 'nouveau') })).secours)}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="secours" titre="Code de secours" autoCapitalize="characters" /><Champ nom="nouveau" titre="Nouveau mot de passe" type="password" autoComplete="new-password" minLength={10} /></Formulaire>{retour}</>}
+      {vue === 'oubli' && <><h1 className="moyen">Mot de passe oublié</h1><Oubli fini={setSecours} />{retour}</>}
       {vue === 'enfant' && <><h1 className="moyen">L'appareil de l'enfant</h1><p>Sur le téléphone du parent : Famille, puis le prénom de l'enfant, puis « Associer un appareil ». Un code s'affiche pendant 10 minutes.</p><Formulaire bouton="Associer" envoyer={async (f) => { await poster('/appareil/associer', { code: s(f, 'code') }); entrer() }}><Champ nom="code" titre="Code à 8 caractères" autoCapitalize="characters" maxLength={12} /></Formulaire>{retour}</>}
     </div></div>
   )
@@ -68,11 +71,15 @@ export function Verrou({ moi, entrer }: { moi: Extract<Moi, { role: 'enfant' }>;
 
 /** Un adulte qui revient : son compte est encore là, il ne manque que le mot de passe. */
 export function VerrouAdulte({ moi, entrer }: { moi: Extract<Moi, { role: 'adulte' }>; entrer: () => void }) {
+  const [oubli, setOubli] = useState(false), [secours, setSecours] = useState('')
+  if (secours) return <div className="seuil"><CodeSecours code={secours} fini={entrer} /></div>
+  if (oubli) return <div className="seuil"><div className="carte"><h1 className="moyen">Mot de passe oublié</h1><Oubli fini={setSecours} /><button className="lienb" onClick={() => setOubli(false)}>Retour</button></div></div>
   return (
     <div className="seuil"><div className="carte centre">
       <Visage n={moi.avatar} taille="g" /><h1 className="moyen">Bonjour {moi.prenom}</h1>
       <Formulaire bouton="Entrer" envoyer={async (f) => { await poster('/compte/ouvrir', { mdp: String(f.get('mdp')) }); entrer() }}><Champ nom="mdp" titre="Mot de passe" type="password" autoComplete="current-password" /></Formulaire>
-      <button className="lienb" onClick={() => poster('/deconnexion').then(entrer).catch(erreur)}>Mot de passe oublié ou autre compte</button>
+      <button className="lienb" onClick={() => setOubli(true)}>Mot de passe oublié</button>
+      <button className="lienb" onClick={() => poster('/deconnexion').then(entrer).catch(erreur)}>Utiliser un autre compte</button>
     </div></div>
   )
 }

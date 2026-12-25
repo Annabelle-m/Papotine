@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { appel, heure, jour, poster, quoi, type EtatAdulte, type Fiche } from './api.ts'
+import { appel, heure, jour, poster, quoi, type Conv, type EtatAdulte, type Fiche } from './api.ts'
 import { Compte } from './Compte.tsx'
 import { Conversation, Decision } from './Conversation.tsx'
 import { Icone, Visage } from './dessins.tsx'
 import { InviteNotif } from './Notifications.tsx'
-import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
+import { ListeConv, NouvelleDiscussion, SupprimerConv } from './Discussions.tsx'
 import type { Commun, Vue } from './Espace.tsx'
 import { Contacts, FicheEnfant, NouvelEnfant } from './FicheEnfant.tsx'
 import { invitationEnCours, oublierInvitation, phraseInvitation, type Invitation } from './Seuil.tsx'
@@ -13,7 +13,7 @@ import { ALERTES, BANNIS, trouver } from '../partage/mots.ts'
 
 export type P = { etat: EtatAdulte } & Commun
 export function Parent({ etat, ...c }: P) {
-  const [f, setF] = useState<'' | 'nouvelle' | 'enfant'>(''), [toutes, setToutes] = useState(false), { vue } = c
+  const [f, setF] = useState<'' | 'nouvelle' | 'enfant'>(''), [toutes, setToutes] = useState(false), [tri, setTri] = useState(false), [aOter, setAOter] = useState<Conv | null>(null), { vue } = c
   const large = useLarge(), conv = etat.conversations.find((x) => x.id === vue.conv), parent = etat.enfants.length > 0
   const attente = etat.enfants.reduce((n, e) => n + e.contacts.filter((k) => k.etat === 'attente').length + (e.principal ? e.parents.filter((k) => k.etat === 'attente').length : 0), 0)
   const nb = { disc: etat.conversations.reduce((n, x) => n + x.nonLus, 0), alertes: etat.demandes.length + etat.alertes.filter((a) => !a.lu).length + attente, famille: 0, mots: 0, aides: 0, profil: 0 }
@@ -32,8 +32,9 @@ export function Parent({ etat, ...c }: P) {
           {vue.onglet === 'disc' ? <>
             {parent && <div className="fil"><button aria-pressed={!toutes} onClick={() => setToutes(false)}>Les miennes</button><button aria-pressed={toutes} onClick={() => setToutes(true)}>Toutes celles des enfants</button></div>}
             <InviteNotif />
-            <ListeConv e={etat} liste={toutes ? etat.conversations.filter((x) => x.membres.some((m) => etat.enfants.some((e) => e.id === m))) : etat.conversations.filter((x) => x.dedans)} choisie={conv?.id} ouvrir={ouvrir} />
+            <ListeConv e={etat} liste={toutes ? etat.conversations.filter((x) => x.membres.some((m) => etat.enfants.some((e) => e.id === m))) : etat.conversations.filter((x) => x.dedans)} choisie={conv?.id} ouvrir={ouvrir} oter={tri ? setAOter : undefined} />
             <button className="btn ok plus" onClick={() => setF('nouvelle')}>Nouvelle discussion</button>
+            {etat.conversations.length > 0 && <button className="lienb trier" aria-pressed={tri} onClick={() => setTri(!tri)}>{tri ? 'Terminé' : 'Supprimer des discussions'}</button>}
           </> : vue.onglet === 'alertes' ? <Alertes {...p} /> : vue.onglet === 'profil' ? <Compte {...p} /> : enPage && fiche ? <>
             <div className="enfants">{etat.enfants.map((e) => <button key={e.id} aria-pressed={e.id === fiche.id} onClick={() => c.aller({ enfant: e.id })}><Visage n={e.avatar} taille="p" />{e.prenom}</button>)}<button className="neuf" onClick={() => setF('enfant')}>Créer un compte enfant</button></div>
             <div className="colonnes" key={fiche.id}><FicheEnfant e={fiche} {...p} /></div>
@@ -49,6 +50,7 @@ export function Parent({ etat, ...c }: P) {
       {(!conv || large) && <Menu choix={T} actif={vue.onglet} nb={nb} aller={(k) => c.aller({ onglet: k })} />}
       </div>
       {f === 'nouvelle' && <NouvelleDiscussion e={etat} fermer={() => setF('')} ouvrir={async (id) => { await c.rafraichir(); setF(''); ouvrir(id) }} />}
+      {aOter && <SupprimerConv e={etat} conv={aOter} fermer={() => setAOter(null)} fini={async () => { if (conv?.id === aOter.id) c.aller({}); await c.rafraichir(); setAOter(null) }} />}
       {f === 'enfant' && <NouvelEnfant fermer={() => setF('')} fini={async (id) => { await c.rafraichir(); setF(''); c.aller({ onglet: 'famille', enfant: id }) }} />}
       <Invite {...p} />
     </>
@@ -83,8 +85,8 @@ function Alertes({ etat, ...c }: P) {
   return (
     <>
       {attente && <section className="sec"><h3>Personnes à confirmer</h3>{etat.enfants.map((e) => <AConfirmer key={e.id} e={e} rafraichir={c.rafraichir} />)}</section>}
-      <section className="sec"><h3>Photos et vidéos à autoriser</h3>{!etat.demandes.length && <p className="note">Rien à autoriser pour le moment.</p>}{etat.demandes.map((m) => { const k = etat.conversations.find((x) => x.id === m.conv); return (
-        <div className="ca" key={m.id}><div className="ligne"><Visage n={quoi(etat, m.auteur).avatar} taille="p" /><p><b>{quoi(etat, m.auteur).prenom}</b> veut envoyer {m.media?.genre === 'video' ? 'une vidéo' : 'une photo'} à <b>{k ? (k.type === 'groupe' ? k.nom : k.membres.filter((x) => x !== m.auteur).map((x) => quoi(etat, x).prenom).join(', ')) : '?'}</b></p></div>{m.media?.genre === 'video' ? <video src={`/api/medias/${m.media.id}`} controls playsInline preload="metadata" /> : <img src={`/api/medias/${m.media!.id}`} alt="Photo à autoriser" />}{m.texte && <p>« {m.texte} »</p>}<Decision m={m} fini={c.rafraichir} /></div>) })}</section>
+      <section className="sec"><h3>À valider</h3>{!etat.demandes.length && <p className="note">Rien à valider pour le moment.</p>}{etat.demandes.map((m) => { const k = etat.conversations.find((x) => x.id === m.conv); return (
+        <div className="ca" key={m.id}><div className="ligne"><Visage n={quoi(etat, m.auteur).avatar} taille="p" /><p><b>{quoi(etat, m.auteur).prenom}</b> veut envoyer {m.media ? (m.media.genre === 'video' ? 'une vidéo' : 'une photo') : 'un message'} à <b>{m.pour.length ? m.pour.map((x) => quoi(etat, x).prenom).join(' et ') + (k?.type === 'groupe' ? `, dans ${k.nom}` : '') : k ? (k.type === 'groupe' ? k.nom : k.membres.filter((x) => x !== m.auteur).map((x) => quoi(etat, x).prenom).join(', ')) : '?'}</b></p></div>{m.media?.genre === 'video' ? <video src={`/api/medias/${m.media.id}`} controls playsInline preload="metadata" /> : m.media && <img src={`/api/medias/${m.media.id}`} alt="Photo à autoriser" />}{m.texte && <Surligne t={m.texte} mots={etat.enfants.filter((x) => m.pour.includes(x.id)).flatMap((x) => x.mots.alertes)} />}<Decision etat={etat} m={m} fini={c.rafraichir} /></div>) })}</section>
       <section className="sec"><h3>Mots repérés</h3>{!etat.alertes.length && <p className="note">Rien de repéré.</p>}{etat.alertes.map((a) => { const k = etat.conversations.find((x) => x.id === a.conv); return (
         <div className={`ca${a.lu ? ' pale' : ''}`} key={a.id}><div className="ligne"><Visage n={quoi(etat, a.auteur ?? a.enfant).avatar} taille="p" /><p><b>{quoi(etat, a.auteur ?? a.enfant).prenom}</b>{k && (k.type === 'groupe' ? ` dans ${k.nom}` : ` avec ${k.membres.filter((x) => x !== a.auteur).map((x) => (x === etat.moi.id ? 'toi' : quoi(etat, x).prenom)).join(', ')}`)}<br /><span className="note">{jour(a.cree)}, {heure(a.cree)}{a.genre === 'banni' ? ', mot masqué' : ''}</span></p></div><Surligne t={a.texte} mots={a.mots} />{a.mots.some((m) => /^une? /.test(m)) && <p className="att2">Contient {a.mots.filter((m) => /^une? /.test(m)).join(' et ')}.</p>}<div className="rg">{k && <button className="mini" onClick={() => c.aller({ conv: k.id })}>Voir la discussion</button>}{!a.lu && <button className="mini" onClick={() => poster(`/alertes/${a.id}/vu`).then(c.rafraichir).catch(erreur)}>C'est vu</button>}</div></div>) })}</section>
     </>
@@ -100,5 +102,5 @@ function Mots({ etat, ...c }: P) {
       <form className="aj" onSubmit={(x) => { x.preventDefault(); const f = x.currentTarget, m = String(new FormData(f).get('mot')).trim(); if (m) garder(l, [m, ...e.mots[l]]).then(() => f.reset()).catch(erreur) }}><input className="champ" name="mot" maxLength={60} placeholder="Ajouter un mot ou une phrase" aria-label={`Ajouter : ${titre}`} autoComplete="off" /><button className="btn ok">Ajouter</button></form>
       <div className="chips">{e.mots[l].map((m) => <span className="chip" key={m}>{montre || l === 'alertes' ? m : m[0] + '•'.repeat(Math.max(2, m.length - 1))}<button aria-label="Retirer ce mot" onClick={() => garder(l, e.mots[l].filter((x) => x !== m)).catch(erreur)}><Icone n="x" /></button></span>)}</div>
       <div className="rg mg">{l === 'bannis' && <button className="mini" onClick={() => setMontre(!montre)}>{montre ? 'Cacher les mots' : 'Afficher les mots'}</button>}<button className="mini" onClick={() => garder(l, l === 'bannis' ? BANNIS : ALERTES).catch(erreur)}>Remettre la liste de départ</button></div></section>)
-  return <>{etat.enfants.length > 1 && <div className="fil">{etat.enfants.map((x) => <button key={x.id} aria-pressed={x.id === e.id} onClick={() => setQui(x.id)}>{x.prenom}</button>)}</div>}{bloc('bannis', 'Mots bannis', "Ils s'affichent *** pour tout le monde et tu reçois une alerte.")}{bloc('alertes', "Mots d'alerte", 'Ils restent lisibles, mais tu reçois une alerte. Les numéros, adresses e-mail et liens sont toujours signalés.')}</>
+  return <>{etat.enfants.length > 1 && <div className="fil">{etat.enfants.map((x) => <button key={x.id} aria-pressed={x.id === e.id} onClick={() => setQui(x.id)}>{x.prenom}</button>)}</div>}{bloc('bannis', 'Mots bannis', "Ils s'affichent *** pour tout le monde et tu reçois une alerte.")}{bloc('alertes', "Mots d'alerte", `Si ${e.prenom} reçoit un message avec un de ces mots, il ne s'affiche qu'après ton accord. Si ${e.prenom} en écrit un, tu reçois une alerte. Les numéros, adresses e-mail et liens comptent aussi.`)}</>
 }

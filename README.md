@@ -9,7 +9,7 @@ A private family messaging app that helps young children learn to read and write
 ### For children
 
 - **Reading help:** syllables are underlined, silent letters are greyed out, and each sound plays with a tap.
-- **Writing help:** words are split into syllables while the child types, and can be listened to.
+- **Writing help:** words are split into syllables while the child types, and can be listened to. The whole message can be played before sending, and each syllable lights up as it is spoken.
 - **Word suggestions:** "manje" suggests "mange". The child can take it or ignore it.
 - **Optional spelling correction:** a corrected version is offered before sending, never forced.
 - **Simple sign-in:** three secret pictures, which the child can change.
@@ -19,14 +19,16 @@ With every aid turned off, Papotine is a regular messaging app.
 
 ### For parents
 
-- Invite, approve, block or remove contacts
-- Approve or refuse each photo and video a child wants to send
+- Invite, approve, block or remove contacts, switch an adult between relative and parent, and delete any of their child's conversations or messages
+- Get their own spelling checked before a child reads the message
+- Approve or refuse each photo and video a child wants to send, and each one sent to them
 - Read their child's conversations, including edited and deleted messages, and write in them
-- Choose masked words (shown as `***`) and alert words
+- Choose masked words (shown as `***`) and alert words: a message containing one is held until a parent approves it
 - Link the child's devices, and remove them remotely
+- Set a screen time limit, followed by a break: the child sees when they can come back
 - Pause or delete a child's account
 
-Private and group chats, editing and deleting your own messages, real-time updates, push notifications and an unread badge on the app icon are available on both sides. The layout adapts to phones, tablets and desktops.
+Private and group chats, editing and deleting your own messages, real-time updates, a typing indicator, push notifications and an unread badge on the app icon are available on both sides. The layout adapts to phones, tablets and desktops.
 
 ## Tech stack
 
@@ -62,7 +64,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 26 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 36 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 
@@ -99,11 +101,12 @@ The code is written in French. Start with `coeur.ts`, then `regles.ts`.
 - **Contacts stay under parental control.** Children cannot add or accept anyone. Two children can only chat if both families agree.
 - **Linked devices only.** The three pictures work only on a device linked by a parent. Repeated mistakes trigger a growing delay and an alert.
 - **Automatic lock.** After 30 minutes without activity, or on sign-out, the app asks for the password or the pictures again. Notifications keep arriving, without any message text.
-- **Media.** Recipients see a child's photo or video only after approval. Refused files are deleted, and GPS data is removed.
+- **Media.** Recipients see a child's photo or video only after approval, and a child sees one only after their own parent approves it (a parent's own photos arrive directly). Refused files are deleted, and GPS data is removed.
 - **Masked words.** The server masks them before delivery, and again when a message is edited.
 - **Deleted messages** disappear for everyone except the parents of the children in the conversation, who can also see earlier versions of edited messages. The app says so in each conversation.
 - **Notifications** never contain message text.
-- **AI is off by default.** If a parent enables it, the text the child types is sent to Cloudflare Workers AI. The child's name is not added to the request.
+- **AI is off by default for children.** If a parent enables it, the text the child types is sent to Cloudflare Workers AI. The child's name is not added to the request.
+- **Adults' messages to a child are proofread by the same AI by default**, so the child does not learn a mistake. Each adult can turn it off in their profile.
 - **Data location.** The database is restricted to the European Union.
 
 ### Known limits

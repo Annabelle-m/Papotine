@@ -6,7 +6,7 @@ import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
 import type { Commun } from './Espace.tsx'
 import { Installer } from './Installer.tsx'
 import { InviteNotif, Notifications } from './Notifications.tsx'
-import { Champ, Feuille, Formulaire, Menu, NouvellesImages, TexteSyl, annoncer, erreur, useLarge } from './ui.tsx'
+import { Champ, Feuille, Formulaire, Menu, ModeSombre, NouvellesImages, TexteSyl, annoncer, erreur, useLarge } from './ui.tsx'
 
 /** Les mêmes aides que chez les parents, dites en trois mots et avec un exemple à regarder. */
 const MES_AIDES: [cle: 'lire' | 'ecrire' | 'proposer' | 'corriger', titre: string, exemple: ReactNode][] = [
@@ -33,7 +33,7 @@ export function Enfant({ etat, ...c }: { etat: EtatEnfant } & Commun) {
           <div className="volet"><header className="hd"><h2>{onglet === 'aides' ? 'Mes aides' : onglet === 'profil' ? 'Mon profil' : `Coucou ${etat.moi.pseudo}`}</h2><button className="ic" onClick={verrouiller} aria-label="Fermer à clé"><Icone n="cad" /></button></header>
             <main key={onglet}>
               {onglet === 'aides' ? <section className="sec">{mesAides}</section>
-                : onglet === 'profil' ? <><section className="sec"><div className="colonne centre"><Visage n={etat.moi.avatar} taille="g" /><h2>{etat.moi.pseudo}</h2></div><div className="colonne mg"><button className="btn pl" onClick={() => setF('pseudo')}>Changer mon pseudo</button><button className="btn pl" onClick={() => setF('images')}>Changer mes 3 images</button></div></section><section className="sec"><Notifications /><div className="colonne"><Installer /><button className="btn ok pl" onClick={verrouiller}>Me déconnecter</button></div></section></>
+                : onglet === 'profil' ? <><section className="sec"><div className="colonne centre"><Visage n={etat.moi.avatar} taille="g" /><h2>{etat.moi.pseudo}</h2></div><div className="colonne mg"><button className="btn pl" onClick={() => setF('pseudo')}>Changer mon pseudo</button><button className="btn pl" onClick={() => setF('images')}>Changer mes 3 images</button></div></section><section className="sec"><ModeSombre /><Notifications /><div className="colonne"><Installer /><button className="btn pl" onClick={() => location.reload()}>Actualiser Papotine</button><button className="btn ok pl" onClick={verrouiller}>Me déconnecter</button></div></section></>
                 : <><InviteNotif enfant /><div className="gens"><ListeConv e={etat} liste={etat.conversations} vide={!neufs.length} ouvrir={(id) => c.aller({ conv: id })} />{neufs.map((i) => <button key={i} className="li" onClick={() => ecrireA(i)}><Visage n={quoi(etat, i).avatar} /><div><b>{quoi(etat, i).prenom}</b><p>Dis bonjour !</p></div></button>)}</div><button className="btn ok plus" onClick={() => setF('nouvelle')}>Écrire à quelqu'un</button></>}
             </main></div>
           <Menu choix={[['disc', 'Discussions', 'chat'], ['aides', 'Mes aides', 'abc'], ['profil', 'Profil', 'moi']]} actif={onglet === 'aides' || onglet === 'profil' ? onglet : 'disc'} nb={{ disc: etat.conversations.reduce((n, x) => n + x.nonLus, 0) }} aller={(k) => c.aller({ onglet: k })} />

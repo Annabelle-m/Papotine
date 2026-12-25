@@ -83,7 +83,7 @@ test('chacun ne lit que ses discussions, le parent lit celles de son enfant', as
   for (const n of [mamie, maman, lou]) assert.equal((await n.get(`/api/conversations/${discMamie}/messages`)).messages.at(-1).texte, 'Coucou mamie !')
   for (const n of [papaLeo, leo]) { refuse(await n.get(`/api/conversations/${discMamie}/messages`), 404); refuse(await n.post(`/api/conversations/${discMamie}/messages`, { texte: 'x' }), 404) }
   refuse(await new Navigateur(s.url).get(`/api/conversations/${discMamie}/messages`), 401)
-  refuse(await mamie.f('DELETE', `/api/conversations/${discMamie}`), 403); refuse(await papaLeo.f('PATCH', `/api/enfants/${louId}`, { etat: 'pause' }), 404)
+  refuse(await papaLeo.f('DELETE', `/api/conversations/${discMamie}`), 404); refuse(await lou.f('DELETE', `/api/conversations/${discMamie}`), 423); refuse(await papaLeo.f('PATCH', `/api/enfants/${louId}`, { etat: 'pause' }), 404)
 })
 
 test("mots bannis masqués pour l'enfant, alertes avec le vrai texte pour le parent seulement", async () => {
@@ -104,7 +104,7 @@ test("photo d'un enfant : personne ne la voit avant l'accord d'un parent", async
   assert.equal((await mamie.get(`/api/conversations/${discMamie}/messages`)).messages.some((x) => x.id === p.id), false)
   refuse(await mamie.get(`/api/medias/${p.media.id}`), 404); refuse(await papaLeo.get(`/api/medias/${p.media.id}`), 404)
   refuse(await mamie.post(`/api/messages/${p.id}/decision`, { oui: true }), 404); refuse(await papaLeo.post(`/api/messages/${p.id}/decision`, { oui: true }), 404)
-  assert.equal((await maman.get('/api/etat')).demandes[0].id, p.id); assert.equal((await maman.brut('GET', `/api/medias/${p.media.id}`)).status, 200)
+  assert.equal((await maman.get('/api/etat')).demandes.at(-1).id, p.id); assert.equal((await maman.brut('GET', `/api/medias/${p.media.id}`)).status, 200)
   refuse(await maman.post(`/api/messages/${p.id}/decision`, { oui: true }), 200); refuse(await maman.post(`/api/messages/${p.id}/decision`, { oui: false }), 404, 'déjà décidé')
   const r = await mamie.brut('GET', `/api/medias/${p.media.id}`), o = Buffer.from(await r.arrayBuffer()); assert.equal(r.status, 200); assert.equal(o.includes('GPS'), false, 'position GPS effacée'); assert.equal(o.at(-1), 0xd9)
   assert.equal((await mamie.get('/api/etat')).conversations.find((c) => c.id === discMamie).nonLus > 0, true)
@@ -117,6 +117,7 @@ test('fichiers piégés refusés, vidéo nettoyée et lue par morceaux', async (
   const boite = (t, ...x) => { const b = Buffer.concat(x), h = Buffer.alloc(8); h.writeUInt32BE(b.length + 8); h.write(t, 4); return Buffer.concat([h, b]) }
   const v = Buffer.concat([boite('ftyp', Buffer.from('isom0000')), boite('moov', boite('mvhd', Buffer.alloc(20)), boite('udta', Buffer.from('+44.8378-000.5792/'))), boite('mdat', Buffer.alloc(1_500_000, 7))])
   const m = await mamie.f('POST', c, envoi(v, 'video/mp4')); refuse(m, 200); assert.equal(m.etat, 'ok', "un adulte autorisé n'a pas besoin d'accord")
+  refuse(await lou.get(`/api/medias/${m.media.id}`), 404, "pas avant l'accord du parent"); refuse(await maman.post(`/api/messages/${m.id}/decision`, { oui: true }), 200)
   const r = await lou.brut('GET', `/api/medias/${m.media.id}`, undefined, { range: 'bytes=0-199' }), o = Buffer.from(await r.arrayBuffer()); assert.equal(r.status, 206); assert.equal(o.length, 200); assert.equal(o.includes('44.8378'), false); assert.equal(o.includes('udta'), false)
   const bout = Buffer.from(await (await lou.brut('GET', `/api/medias/${m.media.id}`, undefined, { range: 'bytes=1048570-1048590' })).arrayBuffer()); assert.deepEqual(bout, v.subarray(1048570, 1048591))
   // Trop lourd : refusé avant même d'être lu (la connexion peut être coupée net)

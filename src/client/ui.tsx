@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { IMAGES, NB_IMAGES } from '../partage/images.ts'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { IMAGES, NB_IMAGES, NB_VISAGES } from '../partage/images.ts'
 import Lecture, { type Syllabe } from '../partage/lecture.js'
 import { ErreurApi } from './api.ts'
-import { Icone, NB_VISAGES, Visage } from './dessins.tsx'
-import { direMot, direSyllabe } from './voix.ts'
+import { Icone, Visage } from './dessins.tsx'
+import { useSombre } from './theme.ts'
+import { direMot, direSyllabe, positionVoix, suivreVoix } from './voix.ts'
 
 /** Écran assez large pour deux volets côte à côte (tablette, ordinateur). Même largeur que dans style.css. */
 const LARGE = matchMedia('(min-width: 740px)')
@@ -53,8 +54,9 @@ function ChampSecret({ nom, titre, ...p }: PChamp) {
 export const Interrupteur = ({ titre, aide, valeur, changer, bloque }: { titre: string; aide?: string; valeur: boolean; changer: (v: boolean) => void; bloque?: boolean }) => (
   <label className="sw"><span><b>{titre}</b>{aide && <small>{aide}</small>}</span><input type="checkbox" role="switch" checked={valeur} disabled={bloque} onChange={(e) => changer(e.target.checked)} /></label>
 )
+export function ModeSombre() { const [v, set] = useSombre(); return <Interrupteur titre="Mode sombre" valeur={v} changer={set} /> }
 export const ChoixVisage = ({ valeur = 0 }: { valeur?: number }) => (
-  <fieldset className="sansbord"><legend className="f">Visage</legend><div className="avs">{Array.from({ length: NB_VISAGES }, (_, i) => <label key={i} aria-label={`Visage ${i + 1}`}><input type="radio" name="avatar" value={i} defaultChecked={i === valeur} /><Visage n={i} /></label>)}</div></fieldset>
+  <fieldset className="sansbord"><legend className="f">Visage</legend><div className="avs visages">{Array.from({ length: NB_VISAGES }, (_, i) => <label key={i} aria-label={`Visage ${i + 1}`}><input type="radio" name="avatar" value={i} defaultChecked={i === valeur} /><Visage n={i} /></label>)}</div></fieldset>
 )
 
 /* ---------- Les 3 images secrètes ---------- */
@@ -78,14 +80,16 @@ export function NouvellesImages({ enregistrer }: { enregistrer: (a: number[], b:
 }
 
 /* ---------- Syllabes : un trait par syllabe, lettres muettes en gris ---------- */
-export function MotSyl({ mot, syl, choisir }: { mot: string; syl: Syllabe[]; choisir?: (m: string) => void }) {
+export function MotSyl({ mot, syl, choisir, lu }: { mot: string; syl: Syllabe[]; choisir?: (m: string) => void; lu?: number }) {
   const [joue, setJoue] = useState(-1)
   const lire = async (i: number) => { choisir?.(mot); setJoue(i); try { await direSyllabe(syl[i]) } catch (e) { erreur(e) } setJoue((x) => (x === i ? -1 : x)) }
-  return <span className="mt">{syl.map((s, i) => <span key={i} role="button" className={`sy${i % 2 ? ' b' : ''}${joue === i ? ' joue' : ''}`} onClick={() => lire(i)}>{s.parts.map((p, k) => (p.muet ? <i key={k}>{p.g}</i> : p.g))}</span>)}</span>
+  return <span className="mt">{syl.map((s, i) => <span key={i} role="button" className={`sy${i % 2 ? ' b' : ''}${joue === i || lu === i || lu === -1 ? ' joue' : ''}`} onClick={() => lire(i)}>{s.parts.map((p, k) => (p.muet ? <i key={k}>{p.g}</i> : p.g))}</span>)}</span>
 }
-export const TexteSyl = ({ t, choisir, change }: { t: string; choisir?: (m: string) => void; change?: Set<string> }) => (
-  <>{Lecture.phrase(t).map((x, i) => (x.mot === undefined ? x.txt : change && !change.has(x.mot) ? <mark key={i}><MotSyl mot={x.mot} syl={x.syl} /></mark> : <MotSyl key={i + x.mot} mot={x.mot} syl={x.syl} choisir={choisir} />))}</>
-)
+/** `cle` relie ce texte à la voix : la syllabe prononcée s'éclaire. */
+export function TexteSyl({ t, choisir, change, cle }: { t: string; choisir?: (m: string) => void; change?: Set<string>; cle?: string }) {
+  const morceaux = useMemo(() => Lecture.phrase(t), [t]), p = useSyncExternalStore(suivreVoix, () => positionVoix(cle))
+  return <>{morceaux.map((x, i) => { if (x.mot === undefined) return x.txt; const lu = p?.mot === i ? p.syl : undefined; return change && !change.has(x.mot) ? <mark key={i}><MotSyl mot={x.mot} syl={x.syl} lu={lu} /></mark> : <MotSyl key={i + x.mot} mot={x.mot} syl={x.syl} choisir={choisir} lu={lu} /> })}</>
+}
 /** Le mot en grand, à écouter syllabe par syllabe. */
 export function Loupe({ mot, fermer }: { mot: string; fermer: () => void }) {
   const syl = Lecture.mot(mot), [joue, setJoue] = useState(-1)
@@ -93,7 +97,7 @@ export function Loupe({ mot, fermer }: { mot: string; fermer: () => void }) {
   return (
     <div className="loupe">
       <div className="gd"><span className="mt">{syl.map((s, i) => <span key={i} role="button" className={`sy${i % 2 ? ' b' : ''}${joue === i ? ' joue' : ''}`} onClick={() => direSyllabe(s).catch(erreur)}>{s.parts.map((p, k) => (p.muet ? <i key={k}>{p.g}</i> : p.g))}</span>)}</span><button className="ic" onClick={fermer} aria-label="Fermer"><Icone n="x" /></button></div>
-      <div className="rg">{syl.length > 1 && <button className="btn" onClick={tout}>Syllabe par syllabe</button>}<button className="btn ok" onClick={() => direMot(mot).catch(erreur)}><Icone n="son" />Tout le mot</button></div>
+      <div className="rg">{syl.length > 1 && <button className="btn" onClick={tout}>Syllabe par syllabe</button>}<button className="btn ok" onClick={() => direMot(mot, setJoue).catch(erreur).finally(() => setJoue(-1))}><Icone n="son" />Tout le mot</button></div>
     </div>
   )
 }

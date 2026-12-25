@@ -67,22 +67,28 @@ Tout vit dans un seul « Durable Object » Cloudflare, limité à l'Union europ�
 
 Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et dans `src/client/style.css` (« Téléphone, tablette, ordinateur »).
 
+## Mises à jour
+
+L'appli ouverte vérifie s'il existe une nouvelle version et se recharge quand on y revient, ou après une minute sans y toucher (`src/client/maj.ts`). Ne pas supprimer l'icône de la tablette de l'enfant : cela efface son association.
+
 ## La voix
 
 Les mots courants et les syllabes sont enregistrés d'avance dans `public/voix`, avec la voix « siwis » de Piper. L'appli les joue depuis l'appareil : aucun message n'est envoyé à un service de voix. Un mot inconnu est lu syllabe par syllabe.
 
-Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour la refaire : `scripts/voix/liste.mjs`, puis `scripts/voix/generer.py`. Changer alors le dossier `b1`, ici et dans `src/client/voix.ts`, car les fichiers sont gardés un an par les navigateurs.
+Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour la refaire : `scripts/voix/liste.mjs`, puis `scripts/voix/generer.py`. Changer alors le dossier `b2`, ici et dans `src/client/voix.ts`, car les fichiers sont gardés un an par les navigateurs.
 
 ## Ce qui protège l'enfant
 
 - **Contacts.** L'enfant n'a aucune route pour ajouter ou accepter quelqu'un. Un parent envoie un lien (une seule utilisation, 2 jours), puis confirme la personne. Entre deux enfants, les deux familles doivent accepter. Une personne bloquée est coupée tout de suite, groupes compris.
 - **Entrée.** Les 3 images ne marchent que sur un appareil associé par un parent, retirable à distance. Après 5 erreurs il faut attendre, de plus en plus longtemps, et les parents sont prévenus. L'appli se referme après 30 minutes sans activité, chez les parents aussi (`src/partage/session.ts`). Les notifications continuent, sans citer de message.
+- **Temps d'écran.** Compté par le serveur, seulement quand l'appli est ouverte sous les yeux de l'enfant. À la fin, un message dit l'heure de reprise, et l'appareil ne sonne pas pendant la pause. Un parent peut donner 15 minutes de plus.
 - **Code parent.** Seul un parent peut le changer, avec son mot de passe. Il ouvre la messagerie si l'enfant oublie ses images.
-- **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui. Une photo refusée est effacée. La position GPS est retirée par le serveur.
-- **Mots.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.
-- **Messages modifiés ou supprimés.** Chacun ne touche qu'aux siens. Un message supprimé disparaît pour tout le monde, sauf pour les parents des enfants de la discussion, qui relisent aussi les anciennes versions. L'appli le dit dans chaque discussion.
+- **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui, que l'enfant l'envoie ou la reçoive. Entre deux familles, chaque parent décide pour son enfant. La photo d'un parent à son propre enfant arrive directement. Une photo refusée est effacée. La position GPS est retirée par le serveur.
+- **Mots d'alerte.** Un message reçu qui en contient un, ou un numéro, une adresse ou un lien, reste invisible pour l'enfant tant que son parent n'a pas dit oui.
+- **Mots bannis.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.
+- **Messages modifiés ou supprimés.** Chacun ne touche qu'aux siens, mais un parent peut retirer n'importe quel message des discussions de son enfant. Un message supprimé disparaît pour tout le monde, sauf pour les parents des enfants de la discussion, qui relisent aussi les anciennes versions. L'appli le dit dans chaque discussion.
 - **Notifications.** Elles ne citent jamais un message, car elles s'affichent sur un écran verrouillé.
-- **IA.** Coupée au départ. Si un parent l'active, le texte tapé est envoyé à Cloudflare sans le nom de l'enfant.
+- **IA.** Coupée au départ pour l'enfant. Si un parent l'active, le texte tapé est envoyé à Cloudflare sans le nom de l'enfant. Pour les adultes, elle relit par défaut l'orthographe des messages destinés à un enfant ; chacun peut la couper dans son profil.
 - **Compte.** Pas d'inscription libre. Mots de passe hachés avec un « poivre » gardé hors de la base. Session illisible par le JavaScript, refus des autres sites, aucun script extérieur.
 
 ## Ce qu'il faut savoir
