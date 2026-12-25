@@ -24,15 +24,13 @@ Sur un téléphone ou une tablette, il faut la version en ligne : la connexion e
 ## Mettre en ligne (Cloudflare)
 
 ```bash
-npx wrangler login
-npm run cles -- .prod.vars          # d'autres secrets que ceux de l'ordinateur
-npx wrangler secret bulk .prod.vars
-npm run deploy
+npm run en-ligne
 ```
 
+La commande ouvre la connexion à Cloudflare, crée les secrets, construit l'appli et la publie. Elle affiche le code d'installation : créer le compte parent juste après.
+La relancer publie les mises à jour, sans toucher aux secrets.
+
 Garder `.prod.vars` dans un gestionnaire de mots de passe, puis l'effacer du disque. **Sans le `POIVRE`, plus aucun mot de passe ne fonctionne.**
-Mettre une vraie adresse e-mail dans `VAPID_CONTACT` : Apple et Google s'en servent en cas de problème de notifications.
-Créer le compte parent juste après la mise en ligne.
 
 Offre gratuite de Cloudflare : 1 Go pour toute la base, photos et vidéos comprises, et 10 000 « neurones » d'IA par jour.
 

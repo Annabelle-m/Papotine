@@ -11,6 +11,7 @@
     "dev": "npm run build && wrangler dev -c wrangler.local.jsonc",
     "build": "tsc -p . && tsc -p src/serveur && vite build",
     "test": "npm run build && node --test --test-concurrency=1 test/*.test.mjs",
+    "en-ligne": "node scripts/en-ligne.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
