@@ -101,7 +101,7 @@ The code is written in French. Start with `coeur.ts`, then `regles.ts`.
 - **Contacts stay under parental control.** Children cannot add or accept anyone. Two children can only chat if both families agree.
 - **Linked devices only.** The three pictures work only on a device linked by a parent. Repeated mistakes trigger a growing delay and an alert.
 - **Automatic lock.** After 30 minutes without activity, or on sign-out, the app asks for the password or the pictures again. Notifications keep arriving, without any message text.
-- **Media.** Recipients see a child's photo or video only after approval, and a child sees one only after their own parent approves it (a parent's own photos arrive directly). Refused files are deleted, and GPS data is removed.
+- **Media.** Recipients see a child's photo or video only after approval, and a child sees one only after their own parent approves it (between a child and their own parents, everything goes straight through). Refused files are deleted, and GPS data is removed.
 - **Masked words.** The server masks them before delivery, and again when a message is edited.
 - **Deleted messages** disappear for everyone except the parents of the children in the conversation, who can also see earlier versions of edited messages. The app says so in each conversation.
 - **Notifications** never contain message text.

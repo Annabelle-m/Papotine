@@ -167,5 +167,7 @@ test("mot d'alerte : reçu ou écrit par l'enfant, le message attend l'accord de
   const f = await ecrire(lou, 'autre secret'); ok(await decider(f.id, false)); assert.equal(await lire(mamie, f.id), undefined); assert.equal((await lire(lou, f.id)).etat, 'refuse'); assert.equal((await lire(maman, f.id)).texte, 'autre secret')
   const g = await ecrire(lou, 'coucou'); assert.ok(await lire(mamie, g.id)); assert.equal(ok(await lou.f('PATCH', `/api/messages/${g.id}`, { texte: 'mon secret' })).etat, 'attente'); assert.equal(await lire(mamie, g.id), undefined, 'mot ajouté après coup'); ok(await decider(g.id, true))
   const h = ok(await lou.post('/api/conversations', { membres: [(await maman.get('/api/etat')).moi.id] })).id; assert.equal(ok(await lou.post(`/api/conversations/${h}/messages`, { texte: 'un secret pour toi' })).etat, 'ok', 'à son parent : directement')
+  const ph = ok(await lou.f('POST', `/api/conversations/${h}/media`, envoi(image()))); assert.equal(ph.etat, 'ok', 'photo à son parent : directement'); assert.equal((await maman.brut('GET', `/api/medias/${ph.media.id}`)).status, 200); assert.equal((await maman.get('/api/etat')).demandes.length, 0)
+  const pg = ok(await lou.f('POST', `/api/conversations/${d}/media`, envoi(image()))); assert.equal(pg.etat, 'attente', 'photo à un proche : toujours validée'); ok(await decider(pg.id, false))
   const m = ok(await maman.post(`/api/conversations/${d}/messages`, { texte: 'mon secret' })); assert.ok(await lire(lou, m.id), 'son propre parent écrit librement')
 })

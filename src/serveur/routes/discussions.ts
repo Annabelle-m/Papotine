@@ -30,7 +30,7 @@ function monMessage(c: Coeur, d: Demande): { m: Message; conv: Conv } {
 /** Le seul endroit où un message entre dans la base. */
 function deposer(c: Coeur, d: Demande, conv: Conv, txt: string, media: string | null) {
   const { r } = c, moi = d.moi
-  const attente = moi.genre === 'enfant' && (media !== null || r.envoiARetenir(moi.id, conv.id, txt)) // photo ou mot d'alerte : un parent décide d'abord
+  const attente = moi.genre === 'enfant' && ((media !== null && !r.entreParents(moi.id, conv.id)) || r.envoiARetenir(moi.id, conv.id, txt)) // photo ou mot d'alerte : un parent décide d'abord
   const exclus = r.exclusDe(moi.id, conv.id)
   const m = r.un<Message>('INSERT INTO messages (conv_id, auteur, texte, masque, media_id, etat, exclus, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', conv.id, moi.id, txt, r.masque(conv.id, txt), media, attente ? 'attente' : 'ok', JSON.stringify(exclus), maintenant())!
   if (attente) {
