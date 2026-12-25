@@ -165,7 +165,7 @@ export class Regles {
     mots.forEach((m, i) => this.faire('INSERT INTO mots (enfant_id, liste, rang, mot) VALUES (?, ?, ?, ?)', enfant, l, i, m))
   }
   /** Complète la liste de chaque enfant sans toucher aux mots que ses parents ont choisis. */
-  ajouterBannis(mots: string[]) { for (const { id: e } of this.tous<{ id: string }>("SELECT id FROM personnes WHERE genre = 'enfant'")) { const l = this.liste(e, 'bannis'), n = mots.filter((m) => !l.includes(m)); if (n.length) this.changerListe(e, 'bannis', [...l, ...n]) } }
+  completerListes(liste: 'bannis' | 'alertes', mots: string[]) { for (const { id: e } of this.tous<{ id: string }>("SELECT id FROM personnes WHERE genre = 'enfant'")) { const l = this.liste(e, liste), n = mots.filter((m) => !l.includes(m)); if (n.length) this.changerListe(e, liste, [...l, ...n]) } }
   listesDeDepart(enfant: string) { this.changerListe(enfant, 'bannis', BANNIS); this.changerListe(enfant, 'alertes', ALERTES) }
   enfantsDe(conv: string) { return this.membres(conv).filter((m) => this.personne(m)?.genre === 'enfant') }
   masque(conv: string, texte: string) { return masquer(texte, [...new Set(this.enfantsDe(conv).flatMap((e) => this.liste(e, 'bannis')))]) }

@@ -67,7 +67,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 42 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 43 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 

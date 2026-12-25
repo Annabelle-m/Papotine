@@ -1,8 +1,9 @@
 // Mots bannis (masqués) et mots d'alerte (signalés) : listes de départ et recherche dans un texte.
 export const BANNIS = ['idiot', 'débile', 'crétin', 'imbécile', 'abruti', 'merde', 'putain', 'pute', 'connard', 'con', 'conne', 'salaud', 'salope', 'bordel', 'ta gueule', 'enculé', 'batard', 'nique', 'fdp', 'ntm', 'zizi', 'baise', 'baiser', 'sexe', 'vulve', 'pénis']
-/** Ajoutés après la mise en ligne : mis aussi, une seule fois, dans la liste des enfants déjà inscrits. */
+/** Ajoutés après la mise en ligne : mis aussi, une seule fois, dans les listes des enfants déjà inscrits. */
 export const NOUVEAUX_BANNIS = ['zizi', 'baise', 'baiser', 'sexe', 'vulve', 'pénis']
-export const ALERTES = ['adresse', 'secret', 'mot de passe', 'numéro de téléphone', 'rendez-vous', 'ne le dis pas', 'ne dis rien', 'dis pas à tes parents', 'viens chez moi', 'tout seul', 'toute seule', 'frapper', 'tape', 'tuer', 'mourir', 'harceler', 'je te déteste', 'peur']
+export const NOUVELLES_ALERTES = ['envoie', 'envoyer']
+export const ALERTES = ['adresse', 'secret', 'mot de passe', 'numéro de téléphone', 'rendez-vous', 'ne le dis pas', 'ne dis rien', 'dis pas à tes parents', 'viens chez moi', 'tout seul', 'toute seule', 'frapper', 'tape', 'tuer', 'mourir', 'harceler', 'je te déteste', 'peur', 'envoie', 'envoyer']
 
 export type Trouve = { mot: string; de: number; a: number }
 

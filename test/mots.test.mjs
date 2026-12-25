@@ -43,3 +43,7 @@ test('nouveaux mots bannis, sans confondre « baisse » et « baise »', () => {
   for (const t of ['zizi', 'Zizis', 'baise', 'baiser', 'sexe', 'vulve', 'pénis', 'PENIS', 'z i z i', 's3xe']) assert.equal(masquer(t, BANNIS), '***', t)
   for (const t of ['baisse le son', 'il faut baisser la tête', 'la température a baissé', 'un bisou', 'le sixième', 'plusieurs bises', 'pénible']) assert.equal(masquer(t, BANNIS), t)
 })
+test('« envoie » et « envoyer » sont des mots d\'alerte', () => {
+  for (const t of ['Envoie-moi une photo', 'tu peux envoyer ça ?', 'envoies']) assert.equal(trouver(t, ALERTES).length, 1, t)
+  assert.equal(trouver('mon cousin est en voyage', ALERTES).length, 0)
+})
