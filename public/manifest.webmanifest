@@ -1,0 +1,2 @@
+{ "name": "Papotine", "short_name": "Papotine", "description": "La messagerie de la famille pour apprendre à lire et à écrire", "lang": "fr", "id": "/", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#79c7ec", "theme_color": "#27306f",
+  "icons": [{ "src": "/icone-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }
