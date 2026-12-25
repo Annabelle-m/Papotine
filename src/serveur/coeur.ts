@@ -6,7 +6,7 @@ import { pousser, type Abonnement, type Notif } from './push.ts'
 import { Regles, type Personne } from './regles.ts'
 import { HISTORIQUE, SCHEMA } from './schema.ts'
 import { compte } from './routes/compte.ts'
-import { famille } from './routes/famille.ts'
+import { famille, peutEcrire } from './routes/famille.ts'
 import { discussions } from './routes/discussions.ts'
 
 export type Session = { jeton: string; sid: string; genre: 'adulte' | 'appareil'; personne_id: string; vu: number; expire: number; ouvert_jusqua: number }
@@ -118,7 +118,7 @@ export class Coeur extends DurableObject<Env> {
   }
 
   /* ---------- Temps réel et notifications ----------
-     Le direct ne transporte aucun contenu : juste « il y a du nouveau ». La page redemande ensuite,
+     Le direct ne transporte aucun contenu : juste « il y a du nouveau » ou « untel écrit ». La page redemande ensuite,
      et passe donc toujours par les mêmes contrôles. */
   direct(d: Demande): Response {
     if (d.req.headers.get('upgrade') !== 'websocket') return refuser(400, 'Connexion directe attendue.')
@@ -130,6 +130,17 @@ export class Coeur extends DurableObject<Env> {
   webSocketMessage(w: WebSocket, m: string | ArrayBuffer) {
     if (m === 'ping') w.send('pong')
     if (m === 'la') for (const t of this.ctx.getTags(w)) this.attentes.get(t)?.forEach((f) => f(true))
+    const e = typeof m === 'string' && /^ecrit:([\w-]{36})$/.exec(m)
+    if (e) try { this.ecrit(w, e[1]) } catch { /* pas le droit, ou trop souvent : on ne dit rien */ }
+  }
+  /** Les trois petits points : mêmes droits que pour envoyer un message, et rien pour ceux qui ne le recevraient pas. */
+  private ecrit(w: WebSocket, id: string) {
+    const [qui, s] = this.ctx.getTags(w), moi = this.r.personne(qui)
+    if (moi?.etat !== 'actif' || !this.r.un('SELECT 1 FROM sessions WHERE sid = ? AND ouvert_jusqua > ?', s.slice(2), maintenant())) return
+    this.debit('ecrit:' + qui, 40)
+    if (!peutEcrire(this, moi, this.r.exigerConv(qui, id))) return
+    const membres = this.r.membres(id), exclus = this.r.exclusDe(qui, id)
+    for (const p of new Set([...membres, ...membres.flatMap((x) => this.r.responsables(x))])) if (p !== qui && !exclus.includes(p)) for (const x of this.ctx.getWebSockets(p)) try { x.send(JSON.stringify({ t: 'ecrit', conv: id, qui })) } catch { /* parti */ }
   }
   webSocketClose(w: WebSocket) { try { w.close() } catch { /* déjà fermé */ } }
   fermerDirect(sid: string) { for (const w of this.ctx.getWebSockets('s:' + sid)) w.close(4001, 'verrouillé') }

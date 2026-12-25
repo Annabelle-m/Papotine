@@ -46,7 +46,8 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
   useEffect(() => { charger() }, [c.signal, charger])
   useEffect(() => { if (enfant) preparerVoix() }, [])
   const anciens = async () => { const f = fil.current!, h = f.scrollHeight; try { const r = await lire<{ plus: boolean; messages: Msg[] }>(`/conversations/${conv.id}/messages?avant=${ms[0].id}`); bas.current = false; premier.current = r.messages[0]?.id ?? premier.current; setMs((v) => [...r.messages.filter((m) => !v.some((x) => x.id === m.id)), ...v]); setPlus(r.plus); requestAnimationFrame(() => (f.scrollTop = f.scrollHeight - h)) } catch (e) { erreur(e) } }
-  useLayoutEffect(versLeBas, [ms, txt, idees, mot])
+  const ecrivent = c.ecrivent.filter((x) => x.conv === conv.id).map((x) => x.qui)
+  useLayoutEffect(versLeBas, [ms, txt, idees, mot, ecrivent.length])
   useEffect(() => { // marquer comme lu, seulement si l'écran est vraiment regardé
     const marquer = () => { const d = ms.at(-1)?.id ?? 0; if (!document.hidden && conv.dedans && d > luJusqua.current) { luJusqua.current = d; appel('POST', `/conversations/${conv.id}/lu`, { id: d }).catch(() => {}) } }
     marquer(); document.addEventListener('visibilitychange', marquer); return () => document.removeEventListener('visibilitychange', marquer)
@@ -98,6 +99,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
             <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*+/g, ' ')).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{m.modifie && (!m.supprime || m.texte) && 'modifié, '}{heure(m.cree)}{moi && !m.supprime && <button className="ic pts" aria-label="Modifier ou supprimer ce message" onClick={() => { setSur(false); setChoix(m) }}><Icone n="pts" /></button>}</div>
           </div></Fragment>
         })}
+        {ecrivent.map((q) => <div key={q} className="ms ecrit" role="status" aria-label={`${quoi(etat, q).prenom} est en train d'écrire`}>{(conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(q)) && <div className="qui">{quoi(etat, q).prenom}</div>}<span className="points"><i /><i /><i /></span></div>)}
         {pret && !ms.length && <p className="inf">Dis bonjour !</p>}
       </div>
       {mot && <Loupe key={mot} mot={mot} fermer={() => setMot('')} />}
@@ -106,7 +108,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
           {idees.slice(0, 2).map((i) => <div key={i.de} className="idee"><span>Tu veux dire</span><button type="button" className="prop" onClick={() => { setTxt(remplacer(txt, i)); zone.current?.focus(); direMot(i.par).catch(() => {}) }}>{i.par}</button><button type="button" className="ic" aria-label={`Écouter ${i.par}`} onClick={() => direMot(i.par).catch(erreur)}><Icone n="son" /></button><button type="button" className="ic" aria-label="Non, garder mon mot" onClick={() => { non.current.add(i.de); setIdees(idees.filter((x) => x !== i)) }}><Icone n="x" /></button></div>)}</div>}
         {modif && <div className="modif"><b>Tu modifies ton message</b><button type="button" className="ic" aria-label="Ne pas modifier" onClick={annulerModif}><Icone n="x" /></button></div>}
         <form className="cp" onSubmit={soumettre}><button hidden={!!modif} type="button" className="ic" aria-label="Envoyer une photo ou une vidéo" onClick={() => fichier.current?.click()}><Icone n="img" /></button><input ref={fichier} type="file" accept="image/*,video/mp4,video/quicktime" hidden onChange={(e) => { choisirFichier(e.target.files?.[0]); e.target.value = '' }} />
-          <textarea ref={zone} rows={1} value={txt} maxLength={1000} placeholder="Écris ton message" aria-label="Ton message" spellCheck={!enfant} autoCorrect={enfant ? 'off' : 'on'} onChange={(e) => { setTxt(e.target.value); setMot('') }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); soumettre() } }} />
+          <textarea ref={zone} rows={1} value={txt} maxLength={1000} placeholder="Écris ton message" aria-label="Ton message" spellCheck={!enfant} autoCorrect={enfant ? 'off' : 'on'} onChange={(e) => { setTxt(e.target.value); setMot(''); if (e.target.value.trim()) c.jEcris(conv.id) }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); soumettre() } }} />
           <button className="go" aria-label="Envoyer" disabled={occupe || !txt.trim()}><Icone n="go" /></button></form></>}
 
       {apercu && <Feuille titre={apercu.genre === 'video' ? 'Envoyer cette vidéo ?' : 'Envoyer cette photo ?'} fermer={fermerApercu}>{apercu.genre === 'video' ? <video className="media-ap" src={apercu.url} controls playsInline /> : <img className="media-ap" src={apercu.url} alt="Aperçu" />}<p className="note">{enfant ? 'Tes parents vont recevoir une demande. Elle partira quand ils diront oui.' : 'Elle part tout de suite, sans sa position GPS.'}</p><Formulaire bouton={enfant ? 'Demander à mes parents' : 'Envoyer'} envoyer={envoyerFichier} /></Feuille>}

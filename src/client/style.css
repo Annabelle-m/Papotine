@@ -160,3 +160,5 @@ mark .mt,.corr mark{line-height:2.2}
 .secret{position:relative}.secret .champ{padding-right:52px}.secret .ic{position:absolute;right:2px;top:2px;color:var(--dim)}
 label.sw.grand{padding:12px 0}.sw.grand b{font-size:20px;display:block}.sw.grand .ex{font:400 20px/1.8 Andika,sans-serif;color:var(--dim);pointer-events:none}
 .ecoute{justify-self:start;background:var(--bg);color:var(--s1);font-size:17px;border:2px solid var(--line)}.sh .ecoute{background:var(--soft)}.ecoute.joue{background:var(--jaune);color:#1b2250}
+.points{display:flex;gap:6px;padding:8px 4px}.points i{width:10px;height:10px;border-radius:50%;background:var(--dim);animation:pt 1.2s infinite}.points i:nth-child(2){animation-delay:.2s}.points i:nth-child(3){animation-delay:.4s}
+@keyframes pt{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-5px)}}

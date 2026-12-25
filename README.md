@@ -26,7 +26,7 @@ With every aid turned off, Papotine is a regular messaging app.
 - Link the child's devices, and remove them remotely
 - Pause or delete a child's account
 
-Private and group chats, editing and deleting your own messages, real-time updates, push notifications and an unread badge on the app icon are available on both sides. The layout adapts to phones, tablets and desktops.
+Private and group chats, editing and deleting your own messages, real-time updates, a typing indicator, push notifications and an unread badge on the app icon are available on both sides. The layout adapts to phones, tablets and desktops.
 
 ## Tech stack
 
@@ -62,7 +62,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 26 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 27 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 

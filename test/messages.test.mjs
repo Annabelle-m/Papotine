@@ -75,3 +75,12 @@ test("le pseudo n'existe que sur l'écran de l'enfant", async () => {
   for (const n of [maman, mamie]) { const e = JSON.stringify(await n.get('/api/etat')); assert.equal(e.includes('Super Lapin'), false); assert.ok(e.includes('"Lou"')) }
   assert.equal((await maman.post('/api/enfant/pseudo', { pseudo: 'x' })).statut, 401)
 })
+
+test('les trois petits points : seulement pour ceux qui recevraient le message', async () => {
+  const ouvrir = async (n) => { const w = new WebSocket(s.url.replace('http', 'ws') + '/api/direct', { headers: { cookie: n.temoin, origin: s.url } }); w.l = []; w.onmessage = (e) => { const d = e.data[0] === '{' && JSON.parse(e.data); if (d.t === 'ecrit') w.l.push([d.conv, d.qui]) }; await new Promise((r, x) => { w.onopen = r; w.onerror = x }); return w }
+  const [m, l, g] = [await ouvrir(maman), await ouvrir(lou), await ouvrir(mamie)], mamieId = (await mamie.get('/api/etat')).moi.id, louConv = (await lou.get('/api/etat')).conversations.find((c) => c.id !== disc).id
+  g.send('ecrit:' + disc); g.send('ecrit:' + louConv); g.send('ecrit:n-importe-quoi'); await attendre(300)
+  assert.deepEqual(l.l, [[disc, mamieId]], "l'enfant le voit, et pas pour une discussion où mamie n'est pas"); assert.deepEqual(m.l, [[disc, mamieId]], 'le parent aussi'); assert.deepEqual(g.l, [])
+  ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'bloque' })); g.send('ecrit:' + disc); await attendre(300); assert.equal(l.l.length, 1, 'une personne bloquée ne montre plus rien')
+  ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'ok' })); await maman.get('/api/vieillir'); l.send('ecrit:' + disc); await attendre(300); assert.equal(g.l.length, 0, 'session verrouillée : rien ne part'); [m, l, g].forEach((w) => w.close())
+})

@@ -8,7 +8,7 @@ import { Parent } from './Parent.tsx'
 import { pastille, reprendreNotif } from './notifications.ts'
 
 export type Vue = { onglet: 'disc' | 'alertes' | 'famille' | 'mots' | 'aides' | 'profil'; conv: string | null; enfant: string | null }
-export type Commun = { signal: number; vue: Vue; aller: (v: Partial<Vue>) => void; recharger: () => void; rafraichir: () => Promise<void> }
+export type Commun = { signal: number; ecrivent: { conv: string; qui: string }[]; jEcris: (conv: string) => void; vue: Vue; aller: (v: Partial<Vue>) => void; recharger: () => void; rafraichir: () => Promise<void> }
 type Banniere = { cle: string; avatar: number; titre: string; texte: string; alerte?: boolean; vers: Partial<Vue> }
 
 const depuisAdresse = (h: string): Partial<Vue> | null => { const m = /^#(alertes|famille|discussion-([\w-]{36}))$/.exec(h); return !m ? null : m[2] ? { onglet: 'disc', conv: m[2] } : { onglet: m[1] as 'alertes' | 'famille', conv: null } }
@@ -31,6 +31,8 @@ function nouveautes(a: Etat, b: Etat, ouverte: string | null): Banniere[] {
 export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharger: () => void }) {
   const [etat, setEtat] = useState<Etat | null>(null), [signal, setSignal] = useState(0), [ban, setBan] = useState<Banniere[]>([]), [err, setErr] = useState('')
   const [vue, setVue] = useState<Vue>(() => ({ onglet: 'disc', conv: null, enfant: null, ...depuisAdresse(location.hash) }))
+  const [ecrivent, setEcrivent] = useState<Commun['ecrivent']>([]), direct = useRef<WebSocket | null>(null), dit = useRef(0)
+  const jEcris = useCallback((conv: string) => { if (Date.now() - dit.current > 2500 && direct.current?.readyState === 1) { dit.current = Date.now(); direct.current.send('ecrit:' + conv) } }, [])
   const garde = useRef<{ etat: Etat | null; vue: Vue; encours: Promise<void> | null; encore: boolean }>({ etat: null, vue, encours: null, encore: false }); garde.current.vue = vue
   const aller = useCallback((v: Partial<Vue>) => setVue((x) => ({ ...x, conv: null, enfant: null, ...v })), [])
 
@@ -49,12 +51,18 @@ export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharg
   }, [])
 
   useEffect(() => {
+    const fins = new Map<string, number>()
+    /** « Untel écrit » s'efface tout seul s'il s'arrête, ou dès que quelque chose arrive dans la discussion. */
+    const signaler = (conv: string, qui: string) => {
+      const k = conv + qui; clearTimeout(fins.get(k)); fins.set(k, window.setTimeout(() => setEcrivent((l) => l.filter((x) => x.conv + x.qui !== k)), 5000))
+      setEcrivent((l) => l.some((x) => x.conv + x.qui === k) ? l : [...l, { conv, qui }])
+    }
     let ws: WebSocket | null = null, minuterie = 0, essais = 0, fini = false, battement = 0
     const ouvrir = () => {
       if (fini || document.hidden || ws) return
       const w = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/direct`))
-      w.onopen = () => { essais = 0; rafraichir(); setSignal((s) => s + 1) }
-      w.onmessage = (e) => { if (e.data === '{"t":"la"}') { if (!document.hidden) w.send('la') } else if (e.data !== 'pong') { rafraichir(); setSignal((s) => s + 1) } }
+      w.onopen = () => { essais = 0; direct.current = w; rafraichir(); setSignal((s) => s + 1) }
+      w.onmessage = (e) => { if (e.data === '{"t":"la"}') { if (!document.hidden) w.send('la') } else if (e.data !== 'pong') { const d = JSON.parse(e.data) as { t: string; conv: string; qui: string }; if (d.t === 'ecrit') return signaler(d.conv, d.qui); dit.current = 0; setEcrivent((l) => l.filter((x) => x.conv !== d.conv)); rafraichir(); setSignal((s) => s + 1) } }
       w.onclose = (e) => { if (ws === w) ws = null; if (fini) return; if (e.code === 4001) { recharger(); return } clearTimeout(minuterie); minuterie = window.setTimeout(ouvrir, Math.min(30_000, 1000 * 2 ** essais++)) }
     }
     // Appli cachée : on coupe le direct, les notifications push prennent le relais
@@ -79,7 +87,7 @@ export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharg
   }, [role, recharger])
 
   if (!etat) return <div className="seuil"><div className="carte centre"><h1>Papotine</h1><p>{err || 'Ouverture…'}</p>{err && <button className="btn ok" onClick={rafraichir}>Réessayer</button>}</div></div>
-  const c: Commun = { signal, vue, aller, recharger, rafraichir }
+  const c: Commun = { signal, ecrivent, jEcris, vue, aller, recharger, rafraichir }
   return (
     <section className={`appli ${role === 'enfant' ? 'enfant' : 'parent'}`}>
       <div className="nts" aria-live="polite">{ban.map((b) => (
