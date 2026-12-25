@@ -9,7 +9,7 @@ A private family messaging app that helps young children learn to read and write
 ### For children
 
 - **Reading help:** syllables are underlined, silent letters are greyed out, and each sound plays with a tap.
-- **Writing help:** words are split into syllables while the child types, and can be listened to. The whole message can be played before sending.
+- **Writing help:** words are split into syllables while the child types, and can be listened to. The whole message can be played before sending, and each syllable lights up as it is spoken.
 - **Word suggestions:** "manje" suggests "mange". The child can take it or ignore it.
 - **Optional spelling correction:** a corrected version is offered before sending, never forced.
 - **Simple sign-in:** three secret pictures, which the child can change.
@@ -62,7 +62,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 27 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 28 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 

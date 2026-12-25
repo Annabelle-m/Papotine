@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BANNIS, coordonnees, masquer } from '../src/partage/mots.ts'
+import { coupes } from '../src/partage/coupes.ts'
 import Lecture from '../src/partage/lecture.js'
 test('mots bannis : variantes attrapées, mots innocents laissés', () => {
   for (const t of ['Idiot', 'idiots', 'IDIIIOT', 'i.d.i.o.t', 'débiles', 'debile', 'ta   gueule']) assert.equal(masquer(t, BANNIS), '***', t)
@@ -13,4 +14,10 @@ test('syllabes, lettres muettes et sons', () => {
   const v = (m, c) => Lecture.mot(m, c).map((s) => s.parts.map((p) => (p.muet ? `(${p.g})` : p.g)).join('')).join('-')
   for (const [m, a] of Object.entries({ bonjour: 'bon-jour', chocolat: 'cho-co-la(t)', petite: 'pe-tit(e)', monsieur: 'mon-sieu(r)', femme: 'femm(e)', oiseaux: 'oi-seau(x)', famille: 'fa-mill(e)', "l'école": "l'é-col(e)" })) assert.equal(v(m), a)
   assert.equal(v('mangent', { pluriel: true }), 'mang(ent)'); assert.equal(Lecture.cle('mézon'), Lecture.cle('maison'))
+})
+
+test('la syllabe prononcée : le creux de volume entre deux syllabes est retrouvé', () => {
+  const f = 22050, son = new Float32Array(f * 0.8) // 0,1 s de silence, une syllabe de 0,25 s, un creux, une syllabe de 0,35 s
+  for (let i = 0; i < son.length; i++) { const t = i / f; if ((t > 0.1 && t < 0.35) || (t > 0.38 && t < 0.73)) son[i] = Math.sin(i / 8) }
+  const [a, b] = coupes(son, f, ['b.a', 't.o']); assert.equal(a, 0); assert.ok(Math.abs(b - 0.365) < 0.03, String(b)); assert.deepEqual(coupes(son, f, ['m.a.t']), [0])
 })

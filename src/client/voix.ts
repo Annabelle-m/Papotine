@@ -1,5 +1,6 @@
 // La voix de Papotine : des mots et des syllabes enregistrés d'avance, rangés par paquets dans /voix.
 // Rien n'est envoyé ailleurs. Pour un mot inconnu on enchaîne ses syllabes, et en dernier recours la voix de l'appareil lit.
+import { coupes } from '../partage/coupes.ts'
 import Lecture, { type Syllabe } from '../partage/lecture.js'
 
 const DOSSIER = '/voix/b1/', PAQUETS = 128
@@ -40,6 +41,14 @@ function reveiller() {
 }
 export const preparerVoix = () => { charger('base').catch(() => {}) }
 
+/* Où en est la lecture : le texte lu, le numéro du mot, et sa syllabe (-1 : le mot entier). L'écran s'y abonne pour l'éclairer. */
+export type Position = { cle: string; mot: number; syl: number }
+let position: Position | null = null
+const abonnes = new Set<() => void>()
+const situer = (p: Position | null) => { if (p === position) return; position = p; abonnes.forEach((f) => f()) }
+export const suivreVoix = (f: () => void) => { abonnes.add(f); return () => { abonnes.delete(f) } }
+export const positionVoix = (cle?: string) => (cle && position?.cle === cle ? position : null)
+
 const attendre = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 const jouer = (b: AudioBuffer) => new Promise<void>((ok) => {
   source = ctx!.createBufferSource(); source.buffer = b; source.connect(ctx!.destination)
@@ -63,27 +72,32 @@ function appareil(t: string): Promise<void> {
 
 /** Joue une suite de sons. Renvoie false si une autre lecture a pris sa place. */
 async function lire(etapes: (() => Promise<void>)[]): Promise<boolean> {
-  const n = ++tour; taire(); reveiller()
-  for (const e of etapes) { if (n !== tour) return false; await e() }
+  const n = ++tour; taire(); situer(null); reveiller()
+  try { for (const e of etapes) { if (n !== tour) return false; await e() } } finally { if (n === tour) situer(null) }
   return n === tour
 }
 const uneSyllabe = (s: Syllabe) => async () => { const n = tour, b = await son('s:' + s.ph).catch(() => null); if (n !== tour) return; b ? await jouer(b) : await appareil(s.son) }
-const unMot = (mot: string, syl: Syllabe[]) => async () => {
+const unMot = (mot: string, syl: Syllabe[], eclairer: (i: number) => void = () => {}) => async () => {
   const n = tour, b = await son('m:' + mot.toLowerCase().replace(/’/g, "'")).catch(() => null); if (n !== tour) return
-  if (b) return jouer(b)
+  if (b) {
+    // Un seul enregistrement pour tout le mot : on allume chaque syllabe au moment calculé, retard du haut-parleur compris
+    const retard = (ctx!.outputLatency || ctx!.baseLatency || 0) * 1000
+    if (syl.length) coupes(b.getChannelData(0), b.sampleRate, syl.map((s) => s.ph)).forEach((s, i) => setTimeout(() => { if (n === tour) eclairer(i) }, s * 1000 + retard))
+    return jouer(b)
+  }
   const l = await Promise.all(syl.map((s) => son('s:' + s.ph).catch(() => null))); if (n !== tour) return
-  if (l.some((x) => !x)) return appareil(mot)
-  for (const x of l) { if (n !== tour) return; await jouer(x!) }
+  if (l.some((x) => !x)) { eclairer(-1); return appareil(mot) }
+  for (const [i, x] of l.entries()) { if (n !== tour) return; eclairer(i); await jouer(x!) }
 }
 export const direSyllabe = (s: Syllabe) => lire([uneSyllabe(s)])
-export const direMot = (mot: string) => lire([unMot(mot, Lecture.mot(mot))])
-/** Lit un message mot après mot, avec une pause à la ponctuation. */
-export function direPhrase(t: string): Promise<boolean> {
+export const direMot = (mot: string, eclairer?: (i: number) => void) => lire([unMot(mot, Lecture.mot(mot), eclairer)])
+/** Lit un message mot après mot, avec une pause à la ponctuation. `cle` dit quel texte éclairer à l'écran. */
+export function direPhrase(t: string, cle = ''): Promise<boolean> {
   const e: (() => Promise<void>)[] = []
-  for (const x of Lecture.phrase(t)) {
-    if (x.mot !== undefined) { e.push(unMot(x.mot, x.syl), () => attendre(40)); continue }
+  for (const [i, x] of Lecture.phrase(t).entries()) {
+    if (x.mot !== undefined) { e.push(unMot(x.mot, x.syl, (syl) => situer({ cle, mot: i, syl })), () => attendre(40)); continue }
     for (const m of x.txt.matchAll(/\d+|[,;:]|[.!?…\n]+/g)) e.push(/\d/.test(m[0]) ? (Number(m[0]) <= 100 ? unMot(String(Number(m[0])), []) : () => appareil(m[0])) : () => attendre(/[,;:]/.test(m[0]) ? 220 : 420))
   }
   return lire(e)
 }
-export function arreterVoix() { tour++; taire() }
+export function arreterVoix() { tour++; taire(); situer(null) }
