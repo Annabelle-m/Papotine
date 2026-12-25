@@ -1,0 +1,118 @@
+# Papotine
+
+A private family messaging app that helps young children learn to read and write in French by chatting with the people they love. It has a child side and a parent side, and every permission is enforced on the server.
+
+*Version française : [README.fr.md](README.fr.md)*
+
+## Features
+
+### For children
+
+- **Reading help:** syllables are underlined, silent letters are greyed out, and each sound plays with a tap.
+- **Writing help:** words are split into syllables while the child types, and can be listened to.
+- **Word suggestions:** "manje" suggests "mange". The child can take it or ignore it.
+- **Optional spelling correction:** a corrected version is offered before sending, never forced.
+- **Simple sign-in:** three secret pictures, which the child can change.
+
+With every aid turned off, Papotine is a regular messaging app.
+
+### For parents
+
+- Invite, approve, block or remove contacts
+- Approve or refuse each photo and video a child wants to send
+- Read their child's conversations, and write in them
+- Choose masked words (shown as `***`) and alert words
+- Link the child's devices, and remove them remotely
+- Pause or delete a child's account
+
+Private and group chats, real-time updates and push notifications are available on both sides. The layout adapts to phones, tablets and desktops.
+
+## Tech stack
+
+| Part | Technology |
+| --- | --- |
+| Interface | React, TypeScript, Vite, installable web app |
+| Server | Cloudflare Workers and one Durable Object |
+| Database | SQLite, inside the Durable Object |
+| Real time | WebSockets |
+| Notifications | Web Push, encrypted for each device |
+| Speech | The device's own voice (Web Speech API) |
+| AI (optional) | Cloudflare Workers AI |
+
+## Getting started
+
+You need Node.js 22 or later. No Cloudflare account is required to run it locally.
+
+```bash
+npm install
+npm run cles   # creates local secrets and prints the setup code
+npm run dev    # then open http://localhost:8787 in Chrome or Edge
+```
+
+1. Create the first parent account with the setup code.
+2. In the "Famille" tab, create the child's account.
+3. Open a private browsing window, choose "C'est l'appareil d'un enfant", and enter the code shown by "Associer un appareil".
+
+The interface is in French. Locally, AI suggestions are replaced by a small built-in dictionary.
+
+## Tests
+
+```bash
+npm test
+```
+
+The 21 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+
+## Deployment
+
+```bash
+npx wrangler login
+npm run cles -- .prod.vars
+npx wrangler secret bulk .prod.vars
+npm run deploy
+```
+
+Before uploading the secrets, set a real email address in `VAPID_CONTACT`. Store `.prod.vars` in a password manager, then delete it from your disk. Without the `POIVRE` value, no password will work anymore.
+
+## Project structure
+
+```
+src/
+  client/              React interface (Enfant.tsx, Parent.tsx)
+  partage/             Shared code: syllables, word filter, dictionary
+  serveur/
+    index.ts           Entry point, rejects requests from other sites
+    coeur.ts           Routing, sessions, rate limits, real time
+    regles.ts          Every "who can do what" rule
+    medias.ts          File checks and GPS removal
+    routes/            Accounts, family, conversations
+test/                  Security and feature tests
+```
+
+The code is written in French. Start with `coeur.ts`, then `regles.ts`.
+
+## Security and privacy
+
+- **No open sign-up.** After the first account, an invitation from a parent is required.
+- **Contacts stay under parental control.** Children cannot add or accept anyone. Two children can only chat if both families agree.
+- **Linked devices only.** The three pictures work only on a device linked by a parent. Repeated mistakes trigger a growing delay and an alert.
+- **Media.** Recipients see a child's photo or video only after approval. Refused files are deleted, and GPS data is removed.
+- **Masked words.** The server masks them before delivery.
+- **Notifications** never contain message text.
+- **AI is off by default.** If a parent enables it, the text the child types is sent to Cloudflare Workers AI. The child's name is not added to the request.
+- **Data location.** The database is restricted to the European Union.
+
+### Known limits
+
+- Messages are **not end-to-end encrypted**: the server must read them to filter them and show them to parents. Whoever controls the Cloudflare account could technically access them.
+- The word filter catches many variants, not all of them.
+- No emails are sent. The recovery code is the only way to regain access to a parent account.
+- On iPhone and iPad, notifications require adding the app to the Home Screen.
+
+## Status
+
+Personal project, not yet deployed. Push notifications, speech and AI responses still need testing on real devices.
+
+## Author
+
+Annabelle Megy
