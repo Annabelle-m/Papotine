@@ -4,6 +4,7 @@ import { Conversation } from './Conversation.tsx'
 import { Icone } from './dessins.tsx'
 import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
 import type { Commun } from './Espace.tsx'
+import { Installer } from './Installer.tsx'
 import { Notifications } from './Notifications.tsx'
 import { AIDES, Feuille, Interrupteur, NouvellesImages, annoncer, erreur, useLarge } from './ui.tsx'
 
@@ -22,7 +23,7 @@ export function Enfant({ etat, ...c }: { etat: EtatEnfant } & Commun) {
       </div>}
       {conv ? <div className="volet"><Conversation key={conv.id} etat={etat} conv={conv} {...c} mesAides={() => setF('aides')} /></div> : large && <div className="volet attente"><p>Choisis une discussion</p></div>}
       </div>
-      {f === 'aides' && <Feuille titre="Mes aides" fermer={() => setF('')}>{AIDES.map(([k, t, a]) => <Interrupteur key={k} titre={t} aide={a} valeur={etat.aides[k]} changer={(v) => aide(k, v)} />)}<Notifications /><button className="btn pl" onClick={() => setF('images')}>Changer mes 3 images</button></Feuille>}
+      {f === 'aides' && <Feuille titre="Mes aides" fermer={() => setF('')}>{AIDES.map(([k, t, a]) => <Interrupteur key={k} titre={t} aide={a} valeur={etat.aides[k]} changer={(v) => aide(k, v)} />)}<Notifications /><Installer /><button className="btn pl" onClick={() => setF('images')}>Changer mes 3 images</button></Feuille>}
       {f === 'images' && <Feuille titre="Mes 3 images" fermer={() => setF('')}><NouvellesImages enregistrer={async (a, b) => { await poster('/enfant/images', { images: a, encore: b }); setF(''); annoncer('Bravo ! Tes nouvelles images sont enregistrées.') }} /></Feuille>}
       {f === 'nouvelle' && <NouvelleDiscussion e={etat} fermer={() => setF('')} ouvrir={async (id) => { await c.rafraichir(); setF(''); c.aller({ conv: id }) }} />}
     </>
