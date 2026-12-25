@@ -1,19 +1,88 @@
-// La voix de l'appareil lit les syllabes : rien n'est envoyé sur internet.
-let voix: SpeechSynthesisVoice | null = null, tour = 0
-const choisir = () => { const v = window.speechSynthesis?.getVoices() ?? []; voix = v.find((x) => /fr[-_]FR/i.test(x.lang) && /am[ée]lie|audrey|google|premium|enhanced/i.test(x.name)) ?? v.find((x) => /^fr[-_]FR/i.test(x.lang)) ?? v.find((x) => /^fr/i.test(x.lang)) ?? null }
-choisir(); window.speechSynthesis?.addEventListener?.('voiceschanged', choisir)
+// La voix de Papotine : des mots et des syllabes enregistrés d'avance, rangés par paquets dans /voix.
+// Rien n'est envoyé ailleurs. Pour un mot inconnu on enchaîne ses syllabes, et en dernier recours la voix de l'appareil lit.
+import Lecture, { type Syllabe } from '../partage/lecture.js'
 
-/** Lit un texte. Renvoie false si une autre lecture a pris sa place. */
-export function dire(t: string, vitesse = 0.8): Promise<boolean> {
-  const n = ++tour, s = window.speechSynthesis
+const DOSSIER = '/voix/b1/', PAQUETS = 128
+type Paquet = { index: Record<string, [number, number]>; sons: ArrayBuffer }
+const paquets = new Map<string, Promise<Paquet>>(), decodes = new Map<string, AudioBuffer>()
+let ctx: AudioContext | null = null, tour = 0, source: AudioBufferSourceNode | null = null
+
+const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
+const numero = (cle: string) => { let c = 0xffffffff; for (const o of new TextEncoder().encode(cle)) c = TABLE[(c ^ o) & 255] ^ (c >>> 8); return ((c ^ 0xffffffff) >>> 0) % PAQUETS }
+
+function charger(nom: string): Promise<Paquet> {
+  let p = paquets.get(nom)
+  if (!p) {
+    p = fetch(DOSSIER + nom + '.bin').then(async (r) => {
+      if (!r.ok) throw new Error('voix')
+      const o = await r.arrayBuffer(), n = new DataView(o).getUint32(0, true)
+      return { index: JSON.parse(new TextDecoder().decode(new Uint8Array(o, 4, n))), sons: o.slice(4 + n) }
+    })
+    p.catch(() => paquets.delete(nom)); paquets.set(nom, p)
+  }
+  return p
+}
+async function son(cle: string): Promise<AudioBuffer | null> {
+  const deja = decodes.get(cle); if (deja) return deja
+  for (const nom of cle.startsWith('m:') ? ['base', String(numero(cle))] : [String(numero(cle))]) {
+    const p = await charger(nom), i = Object.hasOwn(p.index, cle) ? p.index[cle] : undefined
+    if (i) { const b = await ctx!.decodeAudioData(p.sons.slice(i[0], i[0] + i[1])); if (decodes.size > 400) decodes.clear(); decodes.set(cle, b); return b }
+  }
+  return null
+}
+/** À appeler dès l'appui : les tablettes n'autorisent le son qu'à ce moment-là. */
+function reveiller() {
+  if (!ctx) {
+    ctx = new AudioContext()
+    const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback' // s'entend même en mode silencieux
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {})
+}
+export const preparerVoix = () => { charger('base').catch(() => {}) }
+
+const attendre = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+const jouer = (b: AudioBuffer) => new Promise<void>((ok) => {
+  source = ctx!.createBufferSource(); source.buffer = b; source.connect(ctx!.destination)
+  const fin = setTimeout(ok, b.duration * 1000 + 1500); source.onended = () => { clearTimeout(fin); ok() }; source.start()
+})
+function taire() { try { source?.stop() } catch { /* déjà fini */ } window.speechSynthesis?.cancel() }
+
+/* Secours : la voix de l'appareil, en préférant une voix féminine */
+const FEMMES = /am[ée]lie|audrey|aur[ée]lie|marie|virginie|julie|hortense|denise|c[ée]line|l[ée]a|chantal|google/i
+function appareil(t: string): Promise<void> {
   return new Promise((ok, ko) => {
-    if (!s) return ko(new Error("La voix n'est pas disponible sur cet appareil."))
-    s.cancel(); choisir()
-    const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; if (voix) u.voice = voix; u.rate = vitesse
+    const s = window.speechSynthesis; if (!s) return ko(new Error("La voix n'est pas disponible sur cet appareil."))
+    const v = s.getVoices().filter((x) => /^fr/i.test(x.lang)), u = new SpeechSynthesisUtterance(t)
+    u.lang = 'fr-FR'; u.voice = v.find((x) => FEMMES.test(x.name)) ?? v[0] ?? null; u.rate = 0.8
     const g = setTimeout(() => { s.cancel(); ko(new Error('La voix ne répond pas sur cet appareil.')) }, 2500)
-    u.onstart = () => clearTimeout(g)
-    u.onend = () => { clearTimeout(g); ok(n === tour) }
-    u.onerror = (e) => { clearTimeout(g); if (/interrupted|canceled/.test(e.error)) ok(false); else ko(new Error('La voix ne répond pas sur cet appareil.')) }
+    u.onstart = () => clearTimeout(g); u.onend = () => { clearTimeout(g); ok() }
+    u.onerror = (e) => { clearTimeout(g); /interrupted|canceled/.test(e.error) ? ok() : ko(new Error('La voix ne répond pas sur cet appareil.')) }
     s.speak(u)
   })
+}
+
+/** Joue une suite de sons. Renvoie false si une autre lecture a pris sa place. */
+async function lire(etapes: (() => Promise<void>)[]): Promise<boolean> {
+  const n = ++tour; taire(); reveiller()
+  for (const e of etapes) { if (n !== tour) return false; await e() }
+  return n === tour
+}
+const uneSyllabe = (s: Syllabe) => async () => { const n = tour, b = await son('s:' + s.ph).catch(() => null); if (n !== tour) return; b ? await jouer(b) : await appareil(s.son) }
+const unMot = (mot: string, syl: Syllabe[]) => async () => {
+  const n = tour, b = await son('m:' + mot.toLowerCase().replace(/’/g, "'")).catch(() => null); if (n !== tour) return
+  if (b) return jouer(b)
+  const l = await Promise.all(syl.map((s) => son('s:' + s.ph).catch(() => null))); if (n !== tour) return
+  if (l.some((x) => !x)) return appareil(mot)
+  for (const x of l) { if (n !== tour) return; await jouer(x!) }
+}
+export const direSyllabe = (s: Syllabe) => lire([uneSyllabe(s)])
+export const direMot = (mot: string) => lire([unMot(mot, Lecture.mot(mot))])
+/** Lit un message mot après mot, avec une pause à la ponctuation. */
+export function direPhrase(t: string): Promise<boolean> {
+  const e: (() => Promise<void>)[] = []
+  for (const x of Lecture.phrase(t)) {
+    if (x.mot !== undefined) { e.push(unMot(x.mot, x.syl), () => attendre(40)); continue }
+    for (const m of x.txt.matchAll(/\d+|[,;:]|[.!?…\n]+/g)) e.push(/\d/.test(m[0]) ? (Number(m[0]) <= 100 ? unMot(String(Number(m[0])), []) : () => appareil(m[0])) : () => attendre(/[,;:]/.test(m[0]) ? 220 : 420))
+  }
+  return lire(e)
 }

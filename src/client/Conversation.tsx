@@ -5,7 +5,7 @@ import { VisageConv } from './Discussions.tsx'
 import type { Commun } from './Espace.tsx'
 import { connu, corrigerIA, corrigerLocal, motsDe, remplacer, type Idee } from './ecriture.ts'
 import { Champ, Feuille, Formulaire, Loupe, TexteSyl, annoncer, erreur } from './ui.tsx'
-import { dire } from './voix.ts'
+import { direMot, direPhrase, preparerVoix } from './voix.ts'
 
 const Piece = ({ m, charge }: { m: Msg; charge?: () => void }) => !m.media ? null : m.etat === 'refuse' ? <p className="att">{m.media.genre === 'video' ? 'Vidéo' : 'Photo'} non envoyée : un parent a dit non.</p>
   : m.media.genre === 'video' ? <video src={`/api/medias/${m.media.id}`} controls playsInline preload="metadata" onLoadedMetadata={charge} /> : <img src={`/api/medias/${m.media.id}`} alt="Photo envoyée" onLoad={charge} />
@@ -28,6 +28,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
     try { const r = await lire<{ plus: boolean; messages: Msg[] }>(`/conversations/${conv.id}/messages`); setMs((v) => { const d = r.messages[0]?.id ?? 0, vieux = r.plus ? v.filter((m) => m.id < d) : []; if (!vieux.length) setPlus(r.plus); return [...vieux, ...r.messages] }); setPret(true) } catch (e) { erreur(e) }
   }, [conv.id])
   useEffect(() => { charger() }, [c.signal, charger])
+  useEffect(() => { if (enfant) preparerVoix() }, [])
   const anciens = async () => { const f = fil.current!, h = f.scrollHeight; try { const r = await lire<{ plus: boolean; messages: Msg[] }>(`/conversations/${conv.id}/messages?avant=${ms[0].id}`); bas.current = false; setMs((v) => [...r.messages, ...v]); setPlus(r.plus); requestAnimationFrame(() => (f.scrollTop = f.scrollHeight - h)) } catch (e) { erreur(e) } }
   useLayoutEffect(versLeBas, [ms, txt, idees, mot])
   useEffect(() => { // marquer comme lu, seulement si l'écran est vraiment regardé
@@ -73,7 +74,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
             <Piece m={m} charge={versLeBas} />
             {m.etat === 'attente' && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{m.aDecider && <Decision m={m} fini={() => { charger(); c.rafraichir() }} />}
             {m.texte && <div className="tx">{aides?.lire ? <TexteSyl t={m.texte} choisir={setMot} /> : m.texte}</div>}
-            <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => dire(m.texte.replace(/\*+/g, ' '), 0.8).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{heure(m.cree)}</div>
+            <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*+/g, ' ')).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{heure(m.cree)}</div>
           </div></Fragment>
         })}
         {pret && !ms.length && <p className="inf">Dis bonjour !</p>}
@@ -81,7 +82,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
       {mot && <Loupe key={mot} mot={mot} fermer={() => setMot('')} />}
       {!conv.peutEcrire ? <div className="stop">Cette discussion est en pause.{enfant && ' Parles-en avec tes parents.'}</div> : <>
         {aides && txt.trim() && (aides.ecrire || idees.length > 0) && <div className="aide">{aides.ecrire && <div className="lec"><TexteSyl t={txt} /></div>}
-          {idees.slice(0, 2).map((i) => <div key={i.de} className="idee"><span>Tu veux dire</span><button type="button" className="prop" onClick={() => { setTxt(remplacer(txt, i)); zone.current?.focus(); dire(i.par).catch(() => {}) }}>{i.par}</button><button type="button" className="ic" aria-label={`Écouter ${i.par}`} onClick={() => dire(i.par).catch(erreur)}><Icone n="son" /></button><button type="button" className="ic" aria-label="Non, garder mon mot" onClick={() => { non.current.add(i.de); setIdees(idees.filter((x) => x !== i)) }}><Icone n="x" /></button></div>)}</div>}
+          {idees.slice(0, 2).map((i) => <div key={i.de} className="idee"><span>Tu veux dire</span><button type="button" className="prop" onClick={() => { setTxt(remplacer(txt, i)); zone.current?.focus(); direMot(i.par).catch(() => {}) }}>{i.par}</button><button type="button" className="ic" aria-label={`Écouter ${i.par}`} onClick={() => direMot(i.par).catch(erreur)}><Icone n="son" /></button><button type="button" className="ic" aria-label="Non, garder mon mot" onClick={() => { non.current.add(i.de); setIdees(idees.filter((x) => x !== i)) }}><Icone n="x" /></button></div>)}</div>}
         <form className="cp" onSubmit={soumettre}><button type="button" className="ic" aria-label="Envoyer une photo ou une vidéo" onClick={() => fichier.current?.click()}><Icone n="img" /></button><input ref={fichier} type="file" accept="image/*,video/mp4,video/quicktime" hidden onChange={(e) => { choisirFichier(e.target.files?.[0]); e.target.value = '' }} />
           <textarea ref={zone} rows={1} value={txt} maxLength={1000} placeholder="Écris ton message" aria-label="Ton message" spellCheck={!enfant} autoCorrect={enfant ? 'off' : 'on'} onChange={(e) => { setTxt(e.target.value); setMot('') }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); soumettre() } }} />
           <button className="go" aria-label="Envoyer" disabled={occupe || !txt.trim()}><Icone n="go" /></button></form></>}

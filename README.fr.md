@@ -66,6 +66,12 @@ Tout vit dans un seul « Durable Object » Cloudflare, limité à l'Union europ�
 
 Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et la fin de `src/client/style.css`.
 
+## La voix
+
+Les mots courants et les syllabes sont enregistrés d'avance dans `public/voix`, avec la voix « siwis » de Piper. L'appli les joue depuis l'appareil : aucun message n'est envoyé à un service de voix. Un mot inconnu est lu syllabe par syllabe.
+
+Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour la refaire : `scripts/voix/liste.mjs`, puis `scripts/voix/generer.py`. Changer alors le dossier `b1`, ici et dans `src/client/voix.ts`, car les fichiers sont gardés un an par les navigateurs.
+
 ## Ce qui protège l'enfant
 
 - **Contacts.** L'enfant n'a aucune route pour ajouter ou accepter quelqu'un. Un parent envoie un lien (une seule utilisation, 2 jours), puis confirme la personne. Entre deux enfants, les deux familles doivent accepter. Une personne bloquée est coupée tout de suite, groupes compris.

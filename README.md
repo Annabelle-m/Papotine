@@ -36,7 +36,7 @@ Private and group chats, real-time updates and push notifications are available 
 | Database | SQLite, inside the Durable Object |
 | Real time | WebSockets |
 | Notifications | Web Push, encrypted for each device |
-| Speech | The device's own voice (Web Speech API) |
+| Speech | Pre-recorded French words and syllables, played locally; device voice as a fallback |
 | AI (optional) | Cloudflare Workers AI |
 
 ## Getting started
@@ -110,9 +110,13 @@ The code is written in French. Start with `coeur.ts`, then `regles.ts`.
 - No emails are sent. The recovery code is the only way to regain access to a parent account.
 - On iPhone and iPad, notifications require adding the app to the Home Screen.
 
+## Voice credits
+
+The recordings in `public/voix` were generated with [Piper](https://github.com/rhasspy/piper) and its `fr_FR-siwis-medium` voice, trained on the [SIWIS French Speech Synthesis Database](https://datashare.is.ed.ac.uk/handle/10283/2353) (University of Edinburgh), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The scripts in `scripts/voix` rebuild them.
+
 ## Status
 
-Personal project, not yet deployed. Push notifications, speech and AI responses still need testing on real devices.
+Personal project, deployed on Cloudflare and in family testing.
 
 ## Author
 
