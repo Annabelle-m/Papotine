@@ -6,5 +6,5 @@ globalThis.fetch = (async (u: RequestInfo, o?: RequestInit) => {
   if (!String(u).startsWith('https://fcm.googleapis.com/')) return vrai(u, o)
   recues.push({ point: String(u), corps: btoa(String.fromCharCode(...(o!.body as unknown as Uint8Array))) }); return new Response(null, { status: 201 })
 }) as typeof fetch
-export class Coeur extends Vrai { async fetch(r: Request) { return r.url.endsWith('/api/recues') ? Response.json({ l: recues.splice(0) }) : super.fetch(r) } }
+export class Coeur extends Vrai { async fetch(r: Request) { if (r.url.endsWith('/api/vieillir')) { this.r.faire('UPDATE sessions SET ouvert_jusqua = 1'); return Response.json({}) } return r.url.endsWith('/api/recues') ? Response.json({ l: recues.splice(0) }) : super.fetch(r) } }
 export default index

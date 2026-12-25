@@ -15,6 +15,8 @@ export class Regles {
 
   personne(pid: string) { return this.un<Personne>('SELECT id, genre, prenom, avatar, etat FROM personnes WHERE id = ?', pid) }
 
+  pseudo(e: Personne) { return this.un<{ pseudo: string }>('SELECT pseudo FROM enfants WHERE personne_id = ?', e.id)?.pseudo || e.prenom }
+
   /* ---------- Parents ---------- */
   estResponsable(adulte: string, enfant: string) { return !!this.un("SELECT 1 FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND etat = 'ok'", enfant, adulte) }
   exigerResponsable(adulte: string, enfant: string) { if (!this.estResponsable(adulte, enfant)) introuvable() }

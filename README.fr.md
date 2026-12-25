@@ -75,7 +75,7 @@ Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour 
 ## Ce qui protège l'enfant
 
 - **Contacts.** L'enfant n'a aucune route pour ajouter ou accepter quelqu'un. Un parent envoie un lien (une seule utilisation, 2 jours), puis confirme la personne. Entre deux enfants, les deux familles doivent accepter. Une personne bloquée est coupée tout de suite, groupes compris.
-- **Entrée.** Les 3 images ne marchent que sur un appareil associé par un parent, retirable à distance. Après 5 erreurs il faut attendre, de plus en plus longtemps, et les parents sont prévenus. L'appli se referme après une heure sans activité.
+- **Entrée.** Les 3 images ne marchent que sur un appareil associé par un parent, retirable à distance. Après 5 erreurs il faut attendre, de plus en plus longtemps, et les parents sont prévenus. L'appli se referme après 30 minutes sans activité, chez les parents aussi (`src/partage/session.ts`). Les notifications continuent, sans citer de message.
 - **Code parent.** Seul un parent peut le changer, avec son mot de passe. Il ouvre la messagerie si l'enfant oublie ses images.
 - **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui. Une photo refusée est effacée. La position GPS est retirée par le serveur.
 - **Mots.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.

@@ -57,4 +57,21 @@ test("notification : envoyée sauf si CET appareil montre l'appli, avec le nombr
   const w1 = await direct(mac, true); assert.equal((await ecrire(600))[0]?.nb, 2, "l'ordinateur ouvert n'empêche pas le téléphone de sonner")
   const w2 = await direct(maman, true); assert.equal((await ecrire(3200)).length, 0, "appli sous les yeux : pas de notification"); w2.close()
   const w3 = await direct(maman, false); assert.equal((await ecrire(3200)).length, 1, 'connexion fantôme : la notification part quand même'); w3.close(); w1.close()
+  // Déconnectée ou inactive : plus rien ne s'ouvre, mais le téléphone sonne encore
+  ok(await maman.post('/api/compte/fermer')); assert.equal((await maman.get('/api/etat')).statut, 423); assert.equal((await maman.get('/api/direct')).statut, 423); assert.equal((await maman.post(`/api/enfants/${louId}/supprimer`, { mdp: MDP })).statut, 423)
+  assert.equal((await ecrire(600)).length, 1, 'notification même déconnectée')
+  assert.equal((await maman.post('/api/compte/ouvrir', { mdp: 'faux' })).statut, 403); assert.equal((await maman.post('/api/actif')).statut, 423, "l'activité seule ne déverrouille pas"); assert.equal((await lou.post('/api/compte/ouvrir', { mdp: MDP })).statut, 423)
+  ok(await maman.post('/api/compte/ouvrir', { mdp: MDP })); ok(await maman.get('/api/etat'))
+})
+
+test("après un moment d'inactivité, adulte et enfant sont verrouillés", async () => {
+  await maman.get('/api/vieillir'); for (const n of [maman, mac, lou, mamie]) { assert.equal((await n.get('/api/etat')).statut, 423); assert.equal((await n.get('/api/moi')).ouvert, false) }
+  ok(await maman.post('/api/compte/ouvrir', { mdp: MDP })); ok(await lou.post('/api/appareil/ouvrir', { images: [0, 1, 2] })); ok(await mamie.post('/api/compte/ouvrir', { mdp: MDP })); ok(await maman.post('/api/actif'))
+  ok(await maman.post('/api/deconnexion')); await maman.get('/api/recues'); assert.equal((await maman.get('/api/moi')).role, 'visiteur'); maman.temoin = mac.temoin; ok(await maman.post('/api/compte/ouvrir', { mdp: MDP }))
+})
+
+test("le pseudo n'existe que sur l'écran de l'enfant", async () => {
+  ok(await lou.post('/api/enfant/pseudo', { pseudo: 'Super Lapin' })); assert.equal((await lou.get('/api/etat')).moi.pseudo, 'Super Lapin'); assert.equal((await lou.get('/api/moi')).prenom, 'Super Lapin')
+  for (const n of [maman, mamie]) { const e = JSON.stringify(await n.get('/api/etat')); assert.equal(e.includes('Super Lapin'), false); assert.ok(e.includes('"Lou"')) }
+  assert.equal((await maman.post('/api/enfant/pseudo', { pseudo: 'x' })).statut, 401)
 })

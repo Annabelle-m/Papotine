@@ -1,6 +1,7 @@
 // Une fois entré : garde les données à jour, affiche les notifications, puis le côté enfant ou parent.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { lire, nomConv, quoi, type Etat, type EtatAdulte, type EtatEnfant } from './api.ts'
+import { INACTIVITE } from '../partage/session.ts'
+import { lire, nomConv, poster, quoi, type Etat, type EtatAdulte, type EtatEnfant } from './api.ts'
 import { Icone, Visage } from './dessins.tsx'
 import { Enfant } from './Enfant.tsx'
 import { Parent } from './Parent.tsx'
@@ -66,6 +67,16 @@ export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharg
   }, [])
 
   useEffect(() => { if (etat) pastille(etat.conversations.reduce((n, x) => n + x.nonLus, 0), etat.conversations.filter((x) => x.nonLus).map((x) => x.id)) }, [etat])
+
+  // Personne ne touche l'écran : on verrouille. Les notifications, elles, continuent.
+  useEffect(() => {
+    let dernier = Date.now(), dit = 0, ferme = false
+    const verifier = () => { if (ferme || document.hidden || Date.now() - dernier < INACTIVITE) return; ferme = true; poster(role === 'enfant' ? '/appareil/fermer' : '/compte/fermer').catch(() => {}).finally(recharger) }
+    const actif = () => { verifier(); if (ferme) return; dernier = Date.now(); if (dernier - dit > 60_000) { dit = dernier; poster('/actif').catch(() => {}) } }
+    const gestes = ['pointerdown', 'keydown', 'wheel'] as const, t = window.setInterval(verifier, 15_000)
+    gestes.forEach((g) => addEventListener(g, actif, { passive: true })); document.addEventListener('visibilitychange', verifier)
+    return () => { clearInterval(t); gestes.forEach((g) => removeEventListener(g, actif)); document.removeEventListener('visibilitychange', verifier) }
+  }, [role, recharger])
 
   if (!etat) return <div className="seuil"><div className="carte centre"><h1>Papotine</h1><p>{err || 'Ouverture…'}</p>{err && <button className="btn ok" onClick={rafraichir}>Réessayer</button>}</div></div>
   const c: Commun = { signal, vue, aller, recharger, rafraichir }

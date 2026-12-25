@@ -14,6 +14,7 @@ export function Compte({ etat, fermer, ...c }: P & { fermer: () => void }) {
     <Feuille titre={etat.moi.prenom} fermer={fermer}><p className="note">{etat.moi.email}</p><Notifications /><Installer />
       <button className="btn pl" onClick={() => setF('profil')}>Prénom et visage</button><button className="btn pl" onClick={() => setF('mdp')}>Changer mon mot de passe</button>
       <button className="btn pl" onClick={() => poster('/deconnexion-partout').then(() => annoncer('Tes autres appareils sont déconnectés.')).catch(erreur)}>Déconnecter mes autres appareils</button>
-      <button className="btn pl" onClick={() => poster('/deconnexion').then(c.recharger).catch(erreur)}>Me déconnecter</button><button className="btn non pl" onClick={() => setF('supprimer')}>Supprimer mon compte</button></Feuille>
+      <button className="btn pl" onClick={() => poster('/compte/fermer').then(c.recharger).catch(erreur)}>Me déconnecter</button><p className="note">Tu recevras toujours les notifications sur cet appareil.</p>
+      <button className="btn pl" onClick={() => poster('/deconnexion').then(c.recharger).catch(erreur)}>Retirer mon compte de cet appareil</button><button className="btn non pl" onClick={() => setF('supprimer')}>Supprimer mon compte</button></Feuille>
   )
 }

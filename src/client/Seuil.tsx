@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { poster, type Moi } from './api.ts'
 import { Visage } from './dessins.tsx'
 import { Installer } from './Installer.tsx'
-import { Champ, ChoixImages, ChoixVisage, Formulaire } from './ui.tsx'
+import { Champ, ChoixImages, ChoixVisage, Formulaire, erreur } from './ui.tsx'
 import { NB_IMAGES } from '../partage/images.ts'
 
 const CLE = 'papotine.invitation'
@@ -62,6 +62,17 @@ export function Verrou({ moi, entrer }: { moi: Extract<Moi, { role: 'enfant' }>;
         {err && <p className="err" role="alert">{err}</p>}
         {mode === 'images' ? <ChoixImages valeur={v} changer={choisir} /> : <Formulaire bouton="Ouvrir" envoyer={async (f) => { await poster('/appareil/ouvrir', { code: String(f.get('code')) }); entrer() }}><Champ nom="code" titre="Code des parents" type="password" autoComplete="off" /></Formulaire>}
       </>}
+    </div></div>
+  )
+}
+
+/** Un adulte qui revient : son compte est encore là, il ne manque que le mot de passe. */
+export function VerrouAdulte({ moi, entrer }: { moi: Extract<Moi, { role: 'adulte' }>; entrer: () => void }) {
+  return (
+    <div className="seuil"><div className="carte centre">
+      <Visage n={moi.avatar} taille="g" /><h1 className="moyen">Bonjour {moi.prenom}</h1>
+      <Formulaire bouton="Entrer" envoyer={async (f) => { await poster('/compte/ouvrir', { mdp: String(f.get('mdp')) }); entrer() }}><Champ nom="mdp" titre="Mot de passe" type="password" autoComplete="current-password" /></Formulaire>
+      <button className="lienb" onClick={() => poster('/deconnexion').then(entrer).catch(erreur)}>Mot de passe oublié ou autre compte</button>
     </div></div>
   )
 }

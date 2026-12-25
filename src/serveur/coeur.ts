@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { HEURE, JOUR, MIN, Refus, id, introuvable, json, maintenant, refuser, type Corps, type Env } from './outils.ts'
+import { INACTIVITE } from '../partage/session.ts'
 import { empreinte, jeton, lireTemoin, temoin } from './securite.ts'
 import { pousser, type Abonnement, type Notif } from './push.ts'
 import { Regles, type Personne } from './regles.ts'
@@ -12,19 +13,20 @@ export type Session = { jeton: string; sid: string; genre: 'adulte' | 'appareil'
 export type Demande = { req: Request; corps: Corps; p: Record<string, string>; ip: string; url: URL; session: Session; moi: Personne }
 /**
  * Qui a le droit d'appeler chaque adresse :
- *  visiteur  tout le monde        adulte   un compte adulte connecté
+ *  visiteur  tout le monde        adulte   un compte adulte connecté et déverrouillé
+ *  compte    un compte adulte, même verrouillé
  *  appareil  l'appareil de l'enfant, même verrouillé
  *  enfant    l'appareil de l'enfant, déverrouillé
- *  connecte  un adulte, ou un enfant déverrouillé
+ *  connecte  un adulte ou un enfant, déverrouillé
  */
-export type Acces = 'visiteur' | 'adulte' | 'appareil' | 'enfant' | 'connecte'
+export type Acces = 'visiteur' | 'adulte' | 'compte' | 'appareil' | 'enfant' | 'connecte'
 export type Route = [methode: string, chemin: string, acces: Acces, f: (c: Coeur, d: Demande) => unknown]
 
 const ROUTES: Route[] = [...compte, ...famille, ...discussions]
 const TABLE = ROUTES.map(([m, chemin, acces, f]) => ({ m, acces, f, noms: [...chemin.matchAll(/:(\w+)/g)].map((x) => x[1]), re: new RegExp('^' + chemin.replace(/:\w+/g, '([\\w-]{1,64})') + '$') }))
 
-const DUREE_ADULTE = 30 * JOUR, DUREE_APPAREIL = 180 * JOUR
-export const DUREE_OUVERTURE = HEURE // l'enfant est redemandé de ses images après une heure sans activité
+// Verrouillée, la session reste : les notifications continuent, mais plus rien ne se lit sans mot de passe ou images
+const DUREE_ADULTE = 180 * JOUR, DUREE_APPAREIL = 180 * JOUR
 
 export class Coeur extends DurableObject<Env> {
   r: Regles
@@ -50,12 +52,11 @@ export class Coeur extends DurableObject<Env> {
       const t = TABLE.map((x) => ({ x, m: x.m === req.method ? x.re.exec(url.pathname) : null })).find((y) => y.m)
       if (!t) return introuvable()
       const session = await this.session(req), acces = t.x.acces
-      const ouvert = session?.genre === 'appareil' && session.ouvert_jusqua > maintenant()
-      const ok = acces === 'visiteur' || (session && (acces === 'adulte' ? session.genre === 'adulte' : acces === 'appareil' ? session.genre === 'appareil' : acces === 'enfant' ? ouvert : session.genre === 'adulte' || ouvert))
-      if (!ok) refuser(session?.genre === 'appareil' ? 423 : 401, session?.genre === 'appareil' ? "L'appli est verrouillée." : "Il faut d'abord se connecter.")
+      const ouvert = !!session && session.ouvert_jusqua > maintenant(), appareil = session?.genre === 'appareil'
+      const ok = acces === 'visiteur' || (session && (acces === 'compte' ? !appareil : acces === 'appareil' ? appareil : ouvert && (acces === 'connecte' || (acces === 'enfant') === appareil)))
+      if (!ok) refuser(appareil || (session && !ouvert) ? 423 : 401, appareil || (session && !ouvert) ? "L'appli est verrouillée." : "Il faut d'abord se connecter.")
       const moi = session ? this.r.personne(session.personne_id)! : (undefined as unknown as Personne)
       if (moi?.etat === 'pause' && (acces === 'enfant' || acces === 'connecte')) refuser(423, 'Ton compte est en pause.')
-      if (ouvert && session.ouvert_jusqua < maintenant() + DUREE_OUVERTURE - 5 * MIN) this.r.faire('UPDATE sessions SET ouvert_jusqua = ? WHERE jeton = ?', maintenant() + DUREE_OUVERTURE, session.jeton)
       let corps: Corps = {}
       if (req.method !== 'GET' && !/^multipart\/form-data/.test(req.headers.get('content-type') ?? '')) {
         if (Number(req.headers.get('content-length') ?? 0) > 64_000) refuser(413, 'Trop long.')
@@ -89,9 +90,11 @@ export class Coeur extends DurableObject<Env> {
     const ua = d.req.headers.get('user-agent') ?? ''
     const libelle = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Téléphone Android' : 'Tablette Android') : /Mac/.test(ua) ? 'Mac ou iPad' : /Windows/.test(ua) ? 'Ordinateur Windows' : 'Appareil'
     const duree = genre === 'adulte' ? DUREE_ADULTE : DUREE_APPAREIL
-    this.r.faire('INSERT INTO sessions (jeton, sid, genre, personne_id, libelle, vu, expire) VALUES (?, ?, ?, ?, ?, ?, ?)', e, id(), genre, personne, libelle, maintenant(), maintenant() + duree)
+    this.r.faire('INSERT INTO sessions (jeton, sid, genre, personne_id, libelle, vu, expire, ouvert_jusqua) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', e, id(), genre, personne, libelle, maintenant(), maintenant() + duree, genre === 'adulte' ? maintenant() + INACTIVITE : 0)
     return json(corps, 200, { 'set-cookie': temoin(t, duree / 1000 + 30 * 86400) })
   }
+  deverrouiller(s: Session) { this.r.faire('UPDATE sessions SET ouvert_jusqua = ? WHERE jeton = ?', maintenant() + INACTIVITE, s.jeton) }
+  verrouiller(s: Session) { this.r.faire('UPDATE sessions SET ouvert_jusqua = 0 WHERE jeton = ?', s.jeton); this.fermerDirect(s.sid) }
   fermerSessions(ou: string, ...p: (string | number)[]) {
     for (const s of this.r.tous<{ sid: string }>(`SELECT sid FROM sessions WHERE ${ou}`, ...p)) for (const w of this.ctx.getWebSockets('s:' + s.sid)) w.close(4001, 'session fermée')
     this.r.faire(`DELETE FROM sessions WHERE ${ou}`, ...p)

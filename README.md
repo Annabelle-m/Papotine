@@ -13,6 +13,7 @@ A private family messaging app that helps young children learn to read and write
 - **Word suggestions:** "manje" suggests "mange". The child can take it or ignore it.
 - **Optional spelling correction:** a corrected version is offered before sending, never forced.
 - **Simple sign-in:** three secret pictures, which the child can change.
+- **A profile of their own:** a nickname shown only on the child's screen. Everyone else sees the name chosen by the parents.
 
 With every aid turned off, Papotine is a regular messaging app.
 
@@ -61,7 +62,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 24 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 26 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 
@@ -97,6 +98,7 @@ The code is written in French. Start with `coeur.ts`, then `regles.ts`.
 - **No open sign-up.** After the first account, an invitation from a parent is required.
 - **Contacts stay under parental control.** Children cannot add or accept anyone. Two children can only chat if both families agree.
 - **Linked devices only.** The three pictures work only on a device linked by a parent. Repeated mistakes trigger a growing delay and an alert.
+- **Automatic lock.** After 30 minutes without activity, or on sign-out, the app asks for the password or the pictures again. Notifications keep arriving, without any message text.
 - **Media.** Recipients see a child's photo or video only after approval. Refused files are deleted, and GPS data is removed.
 - **Masked words.** The server masks them before delivery, and again when a message is edited.
 - **Deleted messages** disappear for everyone except the parents of the children in the conversation, who can also see earlier versions of edited messages. The app says so in each conversation.

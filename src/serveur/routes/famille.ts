@@ -44,7 +44,7 @@ function etat(c: Coeur, d: Demande) {
   const joignables = r.joignables(moi.id); joignables.forEach((j) => connus.add(j))
   const base = { conversations, joignables }
   const annuaire = () => Object.fromEntries([...connus].map((i) => r.personne(i)).filter((p) => !!p).map((p) => [p.id, { prenom: p.prenom, avatar: p.avatar, genre: p.genre }]))
-  if (!adulte) return { ...base, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'enfant' }, aides: aidesDe(c, moi.id), personnes: annuaire() }
+  if (!adulte) return { ...base, moi: { id: moi.id, prenom: moi.prenom, pseudo: r.pseudo(moi), avatar: moi.avatar, genre: 'enfant' }, aides: aidesDe(c, moi.id), personnes: annuaire() }
 
   const courriel = (i: string) => r.un<{ email: string }>('SELECT email FROM identifiants WHERE personne_id = ?', i)?.email
   const fiches = enfants.map((e) => ({
