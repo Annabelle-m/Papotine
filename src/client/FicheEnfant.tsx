@@ -12,21 +12,32 @@ export function NouvelEnfant({ fermer, fini, dedans }: { fermer?: () => void; fi
   return dedans ? form : <Feuille titre="Nouveau compte enfant" fermer={fermer!}>{form}</Feuille>
 }
 
-type F = '' | 'inviter' | 'appareil' | 'ici' | 'code' | 'images' | 'profil' | 'supprimer'
+/** Les contacts d'un enfant : inviter, bloquer, supprimer. Dans sa fiche, et sur téléphone directement dans l'onglet Famille. */
+export function Contacts({ e, etat, ...c }: { e: Fiche } & P) {
+  const [inviter, setInviter] = useState(false)
+  const contact = (id: string, n: string) => poster(`/enfants/${e.id}/contacts/${id}`, { etat: n }).then(c.rafraichir).catch(erreur)
+  const fratrie = etat.enfants.filter((x) => x.id !== e.id && !e.contacts.some((k) => k.id === x.id)), surs = e.contacts.filter((k) => k.etat !== 'attente')
+  return (
+    <>
+      <section className="sec"><h3>À qui {e.prenom} peut écrire</h3><p className="note">Ses parents sont toujours autorisés. {e.prenom} ne peut ajouter ni accepter personne.</p>
+        {surs.map((k) => <div className="li nu" key={k.id}><Visage n={k.avatar} taille="p" /><div><b>{k.prenom}</b><p>{k.etat === 'bloque' ? 'Bloqué' : !k.accordAutre ? "Attend l'accord de l'autre parent" : k.genre === 'enfant' ? `Enfant de ${k.parents}` : k.email}</p></div><button className={`mini${k.etat === 'ok' ? ' non' : ''}`} onClick={() => contact(k.id, k.etat === 'ok' ? 'bloque' : 'ok')}>{k.etat === 'ok' ? 'Bloquer' : 'Débloquer'}</button><button className="ic" aria-label={`Supprimer ${k.prenom} des contacts`} onClick={() => contact(k.id, 'retire')}><Icone n="x" /></button></div>)}
+        {fratrie.map((x) => <div className="li nu" key={x.id}><Visage n={x.avatar} taille="p" /><div><b>{x.prenom}</b><p>Ton autre enfant</p></div><button className="mini" onClick={() => contact(x.id, 'ok')}>Ajouter</button></div>)}
+        <button className="btn ok pl mg" onClick={() => setInviter(true)}>Inviter quelqu'un</button></section>
+      {inviter && <Inviter e={e} fermer={() => setInviter(false)} />}
+    </>
+  )
+}
+
+type F = '' | 'appareil' | 'ici' | 'code' | 'images' | 'profil' | 'supprimer'
 export function FicheEnfant({ e, etat, ...c }: { e: Fiche } & P) {
   const [f, setF] = useState<F>(''), fermer = () => setF(''), base = `/enfants/${e.id}`
   const go = (x: Promise<unknown>, m?: string) => x.then(c.rafraichir).then(() => m && annoncer(m)).catch(erreur)
-  const contact = (id: string, n: string) => go(poster(`${base}/contacts/${id}`, { etat: n }))
-  const fratrie = etat.enfants.filter((x) => x.id !== e.id && !e.contacts.some((k) => k.id === x.id)), surs = e.contacts.filter((k) => k.etat !== 'attente')
   const attente = e.contacts.some((k) => k.etat === 'attente') || (e.principal && e.parents.some((k) => k.etat === 'attente'))
   return (
     <>
       {e.etat === 'pause' && <section className="sec"><p className="att2">Compte en pause : {e.prenom} ne peut ni lire ni écrire.</p></section>}
       {attente && <section className="sec"><h3>À confirmer</h3><AConfirmer e={e} rafraichir={c.rafraichir} /></section>}
-      <section className="sec"><h3>À qui {e.prenom} peut écrire</h3><p className="note">Ses parents sont toujours autorisés. {e.prenom} ne peut ajouter ni accepter personne.</p>
-        {surs.map((k) => <div className="li nu" key={k.id}><Visage n={k.avatar} taille="p" /><div><b>{k.prenom}</b><p>{k.etat === 'bloque' ? 'Bloqué' : !k.accordAutre ? "Attend l'accord de l'autre parent" : k.genre === 'enfant' ? `Enfant de ${k.parents}` : k.email}</p></div><button className={`mini${k.etat === 'ok' ? ' non' : ''}`} onClick={() => contact(k.id, k.etat === 'ok' ? 'bloque' : 'ok')}>{k.etat === 'ok' ? 'Bloquer' : 'Débloquer'}</button><button className="ic" aria-label={`Supprimer ${k.prenom} des contacts`} onClick={() => contact(k.id, 'retire')}><Icone n="x" /></button></div>)}
-        {fratrie.map((x) => <div className="li nu" key={x.id}><Visage n={x.avatar} taille="p" /><div><b>{x.prenom}</b><p>Ton autre enfant</p></div><button className="mini" onClick={() => contact(x.id, 'ok')}>Ajouter</button></div>)}
-        <button className="btn ok pl mg" onClick={() => setF('inviter')}>Inviter quelqu'un</button></section>
+      <Contacts e={e} etat={etat} {...c} />
       <section className="sec"><h3>Ses appareils</h3>{!e.appareils.length && <p className="note">Aucun appareil associé. {e.prenom} ne peut ouvrir sa messagerie que sur un appareil que tu as choisi.</p>}
         {e.appareils.map((a) => <div className="li nu" key={a.sid}><div><b>{a.libelle}</b><p>Utilisé : {jour(a.vu).toLowerCase()}</p></div><button className="mini non" onClick={() => go(appel('DELETE', `${base}/appareils/${a.sid}`), 'Appareil retiré.')}>Retirer</button></div>)}
         <div className="rg mg"><button className="btn" onClick={() => setF('appareil')}>Associer un appareil</button><button className="btn" onClick={() => setF('ici')}>Utiliser celui-ci</button></div></section>
@@ -35,7 +46,6 @@ export function FicheEnfant({ e, etat, ...c }: { e: Fiche } & P) {
       <section className="sec"><h3>Ses parents</h3>{e.parents.filter((k) => k.etat === 'ok').map((k) => <div className="li nu" key={k.id}><Visage n={k.avatar} taille="p" /><div><b>{k.prenom}</b><p>{k.principal ? 'Parent principal' : k.email}</p></div>{e.principal && !k.principal && <button className="mini non" onClick={() => go(poster(`${base}/parents/${k.id}`, { etat: 'retire' }))}>Retirer</button>}</div>)}</section>
       <section className="sec"><h3>Compte</h3><div className="rg"><button className="mini" onClick={() => setF('images')}>Nouvelles images</button><button className="mini" onClick={() => setF('code')}>Changer le code parent</button><button className="mini" onClick={() => setF('profil')}>Prénom et visage</button><button className="mini" onClick={() => go(appel('PATCH', base, { etat: e.etat === 'pause' ? 'actif' : 'pause' }))}>{e.etat === 'pause' ? 'Débloquer le compte' : 'Bloquer le compte'}</button>{e.principal && <button className="mini non" onClick={() => setF('supprimer')}>Supprimer le compte</button>}</div></section>
 
-      {f === 'inviter' && <Inviter e={e} fermer={fermer} />}
       {f === 'appareil' && <Associer e={e} fermer={fermer} />}
       {f === 'ici' && <Feuille titre="Donner cet appareil" fermer={fermer}><p>Ton compte sera déconnecté d'ici, et cet appareil n'ouvrira plus que la messagerie de {e.prenom}, avec ses 3 images. Pour revenir en arrière, retire l'appareil depuis un autre téléphone.</p><Formulaire bouton={`C'est l'appareil de ${e.prenom}`} envoyer={async () => { await poster(`${base}/appareil/ici`); c.recharger() }} /></Feuille>}
       {f === 'images' && <Feuille titre={`Les 3 images de ${e.prenom}`} fermer={fermer}><NouvellesImages enregistrer={async (a) => { await poster(`${base}/images`, { images: a }); fermer(); annoncer('Nouvelles images enregistrées.') }} /></Feuille>}
