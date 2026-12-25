@@ -84,7 +84,7 @@ Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour 
 - **Temps d'écran.** Compté par le serveur, seulement quand l'appli est ouverte sous les yeux de l'enfant. À la fin, un message dit l'heure de reprise, et l'appareil ne sonne pas pendant la pause. Un parent peut donner 15 minutes de plus.
 - **Code parent.** Seul un parent peut le changer, avec son mot de passe. Il ouvre la messagerie si l'enfant oublie ses images.
 - **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui, que l'enfant l'envoie ou la reçoive. Entre deux familles, chaque parent décide pour son enfant. La photo d'un parent à son propre enfant arrive directement. Une photo refusée est effacée. La position GPS est retirée par le serveur.
-- **Mots d'alerte.** Un message reçu qui en contient un, ou un numéro, une adresse ou un lien, reste invisible pour l'enfant tant que son parent n'a pas dit oui.
+- **Mots d'alerte.** Un message reçu ou écrit par l'enfant qui en contient un, ou un numéro, une adresse ou un lien, attend le oui d'un parent avant de s'afficher ou de partir. Entre deux familles, chaque parent décide pour son enfant.
 - **Mots bannis.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.
 - **Messages modifiés ou supprimés.** Chacun ne touche qu'aux siens, mais un parent peut retirer n'importe quel message des discussions de son enfant. Un message supprimé disparaît pour tout le monde, sauf pour les parents des enfants de la discussion, qui relisent aussi les anciennes versions. L'appli le dit dans chaque discussion.
 - **Notifications.** Elles ne citent jamais un message, car elles s'affichent sur un écran verrouillé.

@@ -11,7 +11,7 @@ const resume = (e: Etat, c: Conv) => {
   const m = c.dernier; if (!m) return 'Dis bonjour !'
   const qui = c.type === 'groupe' || !c.dedans ? (m.auteur === e.moi.id ? 'Moi' : quoi(e, m.auteur).prenom) + ' : ' : ''
   if (m.supprime) return qui + 'Message supprimé'
-  return qui + (m.media ? (m.media.genre === 'video' ? 'Vidéo ' : 'Photo ') + (m.etat === 'attente' ? '(en attente) ' : m.etat === 'refuse' ? '(refusée) ' : '') : '') + m.texte
+  return qui + (m.media ? (m.media.genre === 'video' ? 'Vidéo ' : 'Photo ') + (m.etat === 'attente' ? '(en attente) ' : m.etat === 'refuse' ? '(refusée) ' : '') : m.etat === 'attente' ? '(en attente) ' : m.etat === 'refuse' ? '(refusé) ' : '') + m.texte
 }
 export function ListeConv({ e, liste, ouvrir, choisie, vide = true, oter }: { oter?: (c: Conv) => void; vide?: boolean; e: Etat; liste: Conv[]; ouvrir: (id: string) => void; choisie?: string }) {
   if (!liste.length) return vide && <p className="vide">Pas encore de discussion.</p>

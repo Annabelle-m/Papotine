@@ -75,6 +75,8 @@ export class Regles {
   }
   /** Mot d'alerte, numéro, adresse ou lien : l'enfant ne lit ce message qu'après son parent. */
   private aRetenir(enfant: string, texte: string) { return !!texte && (trouver(texte, this.liste(enfant, 'alertes')).length > 0 || coordonnees(texte).length > 0) }
+  /** Un enfant écrit un mot d'alerte : son parent décide avant l'envoi. Inutile s'il n'écrit qu'à ses parents. */
+  envoiARetenir(enfant: string, conv: string, texte: string) { return this.personne(enfant)?.genre === 'enfant' && this.aRetenir(enfant, texte) && this.membres(conv).some((x) => x !== enfant && !this.estResponsable(x, enfant)) }
   /** Une photo, ou un message avec un mot d'alerte : chaque enfant qui le reçoit attend son parent, sauf si c'est ce parent qui l'envoie ou qui vient de l'autoriser. */
   demanderAccords(msg: Message, photo: boolean, dejaVuePar?: string): string[] {
     const exclus = JSON.parse(msg.exclus) as string[]

@@ -23,7 +23,7 @@ With every aid turned off, Papotine is a regular messaging app.
 - Get their own spelling checked before a child reads the message
 - Approve or refuse each photo and video a child wants to send, and each one sent to them
 - Read their child's conversations, including edited and deleted messages, and write in them
-- Choose masked words (shown as `***`) and alert words: a message containing one is held until a parent approves it
+- Choose masked words (shown as `***`) and alert words: a message containing one, sent or received by the child, is held until a parent approves it
 - Link the child's devices, and remove them remotely
 - Set a screen time limit, followed by a break: the child sees when they can come back
 - Pause or delete a child's account

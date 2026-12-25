@@ -73,7 +73,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
     return () => { clearTimeout(a); clearTimeout(b) }
   }, [txt, aides?.proposer, aides?.ia])
 
-  const envoyer = async (t: string) => { bas.current = !modif; setOccupe(true); setRelire(null); try { await (modif ? appel('PATCH', `/messages/${modif.id}`, { texte: t }) : poster(`/conversations/${conv.id}/messages`, { texte: t })); setModif(null); setTxt(''); setIdees([]); setMot(''); non.current.clear(); await charger() } catch (e) { erreur(e) } finally { setOccupe(false) } }
+  const envoyer = async (t: string) => { bas.current = !modif; setOccupe(true); setRelire(null); try { const r = await (modif ? appel<Msg>('PATCH', `/messages/${modif.id}`, { texte: t }) : poster<Msg>(`/conversations/${conv.id}/messages`, { texte: t })); if (r.etat === 'attente') annoncer('Demande envoyée à tes parents.'); setModif(null); setTxt(''); setIdees([]); setMot(''); non.current.clear(); await charger() } catch (e) { erreur(e) } finally { setOccupe(false) } }
   /** Un adulte écrit là où un enfant va lire : on relit d'abord. Si l'IA ne répond pas, le message part tel quel. */
   const vuParIA = useRef('')
   const aRelire = 'enfants' in etat && etat.ia && etat.moi.corriger && conv.membres.some((m) => quoi(etat, m).genre === 'enfant')
@@ -110,6 +110,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
             {!moi && (conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(m.auteur)) && <div className="qui">{quoi(etat, m.auteur).prenom}</div>}
             {!!m.supprime && <p className="att">{m.texte || m.media ? `Supprimé ${jour(m.supprime).toLowerCase()} à ${heure(m.supprime)}, visible seulement par les parents` : 'Message supprimé'}</p>}
             <Piece m={m} charge={versLeBas} />
+            {m.etat === 'refuse' && !m.media && !m.supprime && <p className="att">Message non envoyé : un parent a dit non</p>}
             {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne voit pas encore ce message` : "Un parent doit d'abord dire oui"}</p>}{m.nonMontre && <p className="att">Non remis : un parent a dit non</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
             {m.texte && <div className="tx">{aides?.lire ? <TexteSyl t={m.texte} choisir={setMot} cle={'m' + m.id} /> : m.texte}</div>}
             {m.versions.length > 0 && <details className="hist"><summary>Avant modification</summary>{m.versions.map((v) => <p key={v.cree}>{v.texte}<small>{jour(v.cree)}, {heure(v.cree)}</small></p>)}</details>}
