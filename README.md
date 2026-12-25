@@ -71,6 +71,8 @@ npm run en-ligne
 
 This logs in to Cloudflare, creates the production secrets, builds and deploys. It prints the setup code for the first parent account. Run it again to publish updates: existing secrets are kept.
 
+You can also deploy without a computer: import this repository in Cloudflare (Workers & Pages), name the Worker `papotine`, leave the build command empty and use `npm run en-ligne` as the deploy command. The setup code appears in the build log of the first deployment. Later pushes to `main` deploy automatically.
+
 Store `.prod.vars` in a password manager, then delete it from your disk. Without the `POIVRE` value, no password will work anymore.
 
 ## Project structure
