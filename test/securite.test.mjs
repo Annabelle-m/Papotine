@@ -83,7 +83,7 @@ test('chacun ne lit que ses discussions, le parent lit celles de son enfant', as
   for (const n of [mamie, maman, lou]) assert.equal((await n.get(`/api/conversations/${discMamie}/messages`)).messages.at(-1).texte, 'Coucou mamie !')
   for (const n of [papaLeo, leo]) { refuse(await n.get(`/api/conversations/${discMamie}/messages`), 404); refuse(await n.post(`/api/conversations/${discMamie}/messages`, { texte: 'x' }), 404) }
   refuse(await new Navigateur(s.url).get(`/api/conversations/${discMamie}/messages`), 401)
-  refuse(await mamie.f('DELETE', `/api/conversations/${discMamie}`), 403); refuse(await papaLeo.f('PATCH', `/api/enfants/${louId}`, { etat: 'pause' }), 404)
+  refuse(await papaLeo.f('DELETE', `/api/conversations/${discMamie}`), 404); refuse(await lou.f('DELETE', `/api/conversations/${discMamie}`), 423); refuse(await papaLeo.f('PATCH', `/api/enfants/${louId}`, { etat: 'pause' }), 404)
 })
 
 test("mots bannis masqués pour l'enfant, alertes avec le vrai texte pour le parent seulement", async () => {

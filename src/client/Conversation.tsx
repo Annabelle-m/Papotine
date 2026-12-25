@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { appel, heure, jour, lire, nomConv, poster, preparerFichier, quoi, type Conv, type Etat, type EtatAdulte, type Msg } from './api.ts'
 import { Icone, Visage } from './dessins.tsx'
-import { VisageConv } from './Discussions.tsx'
+import { SupprimerConv, VisageConv } from './Discussions.tsx'
 import type { Commun } from './Espace.tsx'
 import { connu, corrigerIA, corrigerLocal, motsDe, relireAdulte, remplacer, type Idee } from './ecriture.ts'
 import { Champ, Feuille, Formulaire, Loupe, TexteSyl, annoncer, erreur } from './ui.tsx'
@@ -94,28 +94,29 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
     const f = new FormData(); f.set('fichier', apercu!.blob, 'media'); f.set('texte', txt.trim()); bas.current = true; const r = await appel<Msg>('POST', `/conversations/${conv.id}/media`, f); fermerApercu(); setTxt(''); setIdees([]); await charger(); if (r.etat === 'attente') annoncer('Demande envoyée à tes parents.'); else if (r.attendParent) annoncer("Elle s'affichera quand un parent aura dit oui.") }
 
   useLayoutEffect(() => { const z = zone.current; if (z) { z.style.height = '46px'; z.style.height = Math.min(120, Math.max(46, z.scrollHeight)) + 'px' } }, [txt])
-  const mesEnfants = 'enfants' in etat ? etat.enfants.map((x) => x.id) : [], gerable = conv.membres.some((m) => mesEnfants.includes(m))
+  const mesEnfants = 'enfants' in etat ? etat.enfants.map((x) => x.id) : []
   const surveilles = conv.membres.filter((m) => m !== etat.moi.id && quoi(etat, m).genre === 'enfant' && !mesEnfants.includes(m))
+  const mienne = conv.membres.some((m) => mesEnfants.includes(m)) // mon enfant est là : je peux retirer n'importe quel message
   let j = ''
   return (
     <>
       <header className="hd"><button className="ic retour" onClick={() => c.aller({})} aria-label="Retour"><Icone n="dos" /><span>Retour</span></button><VisageConv e={etat} c={conv} taille="p" /><h2>{nomConv(etat, conv)}<small>{conv.type === 'groupe' ? conv.membres.map((m) => (m === etat.moi.id ? 'moi' : quoi(etat, m).prenom)).join(', ') : conv.dedans ? '' : 'Tu lis en tant que parent'}</small></h2>
-        {enfant ? <button className="ic aides" onClick={mesAides} aria-label="Mes aides pour lire et écrire"><Icone n="abc" /></button> : gerable && <button className="ic" onClick={() => setGerer(true)} aria-label="Gérer la discussion"><Icone n="pts" /></button>}</header>
+        {enfant ? <button className="ic aides" onClick={mesAides} aria-label="Mes aides pour lire et écrire"><Icone n="abc" /></button> : <button className="ic" onClick={() => setGerer(true)} aria-label="Gérer la discussion"><Icone n="pts" /></button>}</header>
       <div className={`fd${aides?.lire ? ' lire' : ''}`} ref={fil} onScroll={(e) => { const f = e.currentTarget; bas.current = f.scrollHeight - f.scrollTop - f.clientHeight < 90 }}>
         {plus ? <button className="bas" onClick={anciens}>Voir les messages d'avant</button> : <p className="inf">{enfant ? 'Tes parents peuvent lire cette discussion, même les messages supprimés.' : 'Les parents lisent les messages de leurs enfants, même modifiés ou supprimés.'}</p>}
-        {ms.map((m) => {
-          const moi = m.auteur === etat.moi.id, d = jour(m.cree), neuf = d !== j; j = d
-          return <Fragment key={m.id}>{neuf && <p className="inf">{d}</p>}<div className={`ms${moi ? ' moi' : ''}${m.supprime ? ' sup' : ''}`}>
+        {ms.map((m, n) => {
+          const moi = m.auteur === etat.moi.id, d = jour(m.cree), neuf = d !== j; j = d; const suite = ms[n + 1]?.auteur === m.auteur && jour(ms[n + 1].cree) === d // le visage est sous le dernier message d'une série
+          return <Fragment key={m.id}>{neuf && <p className="inf">{d}</p>}<div className={`rangee${moi ? ' moi' : ''}`}>{suite ? <span className="av" /> : <Visage n={quoi(etat, m.auteur).avatar} />}<div className={`ms${moi ? ' moi' : ''}${m.supprime ? ' sup' : ''}`}>
             {!moi && (conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(m.auteur)) && <div className="qui">{quoi(etat, m.auteur).prenom}</div>}
             {!!m.supprime && <p className="att">{m.texte || m.media ? `Supprimé ${jour(m.supprime).toLowerCase()} à ${heure(m.supprime)}, visible seulement par les parents` : 'Message supprimé'}</p>}
             <Piece m={m} charge={versLeBas} />
             {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne la voit pas encore` : "Un parent doit d'abord dire oui"}</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
             {m.texte && <div className="tx">{aides?.lire ? <TexteSyl t={m.texte} choisir={setMot} cle={'m' + m.id} /> : m.texte}</div>}
             {m.versions.length > 0 && <details className="hist"><summary>Avant modification</summary>{m.versions.map((v) => <p key={v.cree}>{v.texte}<small>{jour(v.cree)}, {heure(v.cree)}</small></p>)}</details>}
-            <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*/g, ' '), 'm' + m.id).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{m.modifie && (!m.supprime || m.texte) && 'modifié, '}{heure(m.cree)}{moi && !m.supprime && <button className="ic pts" aria-label="Modifier ou supprimer ce message" onClick={() => { setSur(false); setChoix(m) }}><Icone n="pts" /></button>}</div>
-          </div></Fragment>
+            <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*/g, ' '), 'm' + m.id).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{m.modifie && (!m.supprime || m.texte) && 'modifié, '}{heure(m.cree)}{(moi || mienne) && !m.supprime && <button className="ic pts" aria-label={moi ? 'Modifier ou supprimer ce message' : 'Supprimer ce message'} onClick={() => { setSur(false); setChoix(m) }}><Icone n="pts" /></button>}</div>
+          </div></div></Fragment>
         })}
-        {ecrivent.map((q) => <div key={q} className="ms ecrit" role="status" aria-label={`${quoi(etat, q).prenom} est en train d'écrire`}>{(conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(q)) && <div className="qui">{quoi(etat, q).prenom}</div>}<span className="points"><i /><i /><i /></span></div>)}
+        {ecrivent.map((q) => <div key={q} className="rangee"><Visage n={quoi(etat, q).avatar} /><div className="ms ecrit" role="status" aria-label={`${quoi(etat, q).prenom} est en train d'écrire`}>{(conv.type === 'groupe' || !conv.dedans || !conv.membres.includes(q)) && <div className="qui">{quoi(etat, q).prenom}</div>}<span className="points"><i /><i /><i /></span></div></div>)}
         {pret && !ms.length && <p className="inf">Dis bonjour !</p>}
       </div>
       {mot && <Loupe key={mot} mot={mot} fermer={() => setMot('')} />}
@@ -131,7 +132,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
       {relire && !enfant && <Feuille titre="Une petite correction" fermer={() => setRelire(null)}><p className="note">Tu as écrit</p><p>{relire.avant}</p><p className="note">Sans faute</p><p className="sansfaute"><Differences avant={relire.avant} apres={relire.apres} /></p><button className="btn ok pl" onClick={() => envoyer(relire.apres)}>Envoyer la version corrigée</button><button className="btn pl" onClick={() => envoyer(relire.avant)}>Envoyer mon message tel quel</button></Feuille>}
       {relire && enfant && <Feuille titre="On relit ensemble ?" fermer={() => setRelire(null)}><p className="note">Tu as écrit</p><p className="lec avant">{ecoute === 'avant' ? <TexteSyl t={relire.avant} cle="avant" /> : relire.avant}</p><Ecouter t={relire.avant} cle="avant" change={(j) => setEcoute(j ? 'avant' : '')} /><p className="note">Avec la bonne orthographe</p><p className="lec corr"><TexteSyl t={relire.apres} change={new Set(motsDe(relire.avant))} cle="apres" /></p><Ecouter t={relire.apres} cle="apres" /><button className="btn ok pl" onClick={() => envoyer(relire.apres)}>Envoyer avec les corrections</button><button className="btn pl" onClick={() => envoyer(relire.avant)}>Garder mes mots</button></Feuille>}
       {choix && (sur ? <Feuille titre="Supprimer ce message ?" fermer={() => setChoix(null)}><p>{enfant ? "Il sera effacé pour tout le monde. Tes parents pourront encore le lire." : conv.membres.some((x) => quoi(etat, x).genre === 'enfant') ? "Il disparaîtra pour tout le monde. Seuls les parents des enfants de la discussion pourront encore le lire." : 'Il disparaîtra pour tout le monde.'}</p><Formulaire danger bouton="Supprimer" envoyer={() => supprimer(choix)} /></Feuille>
-        : <Feuille titre="Ton message" fermer={() => setChoix(null)}>{choix.texte && <p className="lec avant">{choix.texte}</p>}{choix.texte && choix.etat === 'ok' && conv.peutEcrire && <button className="btn pl" onClick={() => modifier(choix)}>Modifier</button>}<button className="btn non pl" onClick={() => setSur(true)}>Supprimer</button></Feuille>)}
+        : <Feuille titre={choix.auteur === etat.moi.id ? 'Ton message' : `Message de ${quoi(etat, choix.auteur).prenom}`} fermer={() => setChoix(null)}>{choix.texte && <p className="lec avant">{choix.texte}</p>}{choix.auteur === etat.moi.id && choix.texte && choix.etat === 'ok' && conv.peutEcrire && <button className="btn pl" onClick={() => modifier(choix)}>Modifier</button>}<button className="btn non pl" onClick={() => setSur(true)}>Supprimer</button></Feuille>)}
       {gerer && <Gerer etat={etat as EtatAdulte} conv={conv} fermer={() => setGerer(false)} {...c} />}
     </>
   )
@@ -139,10 +140,10 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
 
 function Gerer({ etat, conv, fermer, ...c }: { etat: EtatAdulte; conv: Conv; fermer: () => void } & Commun) {
   const [m, setM] = useState(conv.membres), [sur, setSur] = useState(false), gens = [...new Set([etat.moi.id, ...conv.membres, ...etat.joignables])]
-  if (sur) return <Feuille titre="Supprimer la discussion ?" fermer={fermer}><p>Tous ses messages, photos et vidéos seront effacés pour tout le monde.</p><Formulaire danger bouton="Tout supprimer" envoyer={async () => { await appel('DELETE', `/conversations/${conv.id}`); c.aller({}); await c.rafraichir() }} /></Feuille>
+  if (sur) return <SupprimerConv e={etat} conv={conv} fermer={fermer} fini={async () => { c.aller({}); await c.rafraichir() }} />
   return (
     <Feuille titre="Gérer la discussion" fermer={fermer}>
-      {conv.type === 'groupe' && <Formulaire bouton="Enregistrer" envoyer={async (f) => { await appel('PATCH', `/conversations/${conv.id}`, { nom: f.get('nom'), membres: m }); await c.rafraichir(); fermer() }}><Champ nom="nom" titre="Nom du groupe" defaultValue={conv.nom} maxLength={40} /><div>{gens.map((i) => <label key={i} className="li nu"><Visage n={quoi(etat, i).avatar} taille="p" /><div><b>{i === etat.moi.id ? 'Moi' : quoi(etat, i).prenom}</b></div><input type="checkbox" className="cx" checked={m.includes(i)} onChange={(e) => setM(e.target.checked ? [...m, i] : m.filter((x) => x !== i))} /></label>)}</div></Formulaire>}
+      {conv.type === 'groupe' && conv.membres.some((x) => etat.enfants.some((y) => y.id === x)) && <Formulaire bouton="Enregistrer" envoyer={async (f) => { await appel('PATCH', `/conversations/${conv.id}`, { nom: f.get('nom'), membres: m }); await c.rafraichir(); fermer() }}><Champ nom="nom" titre="Nom du groupe" defaultValue={conv.nom} maxLength={40} /><div>{gens.map((i) => <label key={i} className="li nu"><Visage n={quoi(etat, i).avatar} taille="p" /><div><b>{i === etat.moi.id ? 'Moi' : quoi(etat, i).prenom}</b></div><input type="checkbox" className="cx" checked={m.includes(i)} onChange={(e) => setM(e.target.checked ? [...m, i] : m.filter((x) => x !== i))} /></label>)}</div></Formulaire>}
       <button className="btn non pl" onClick={() => setSur(true)}>Supprimer la discussion</button>
     </Feuille>
   )

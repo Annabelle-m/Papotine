@@ -66,6 +66,7 @@ export class Regles {
 
   /* ---------- Messages ---------- */
   visible(msg: Message, moi: string): boolean {
+    if (this.un('SELECT 1 FROM membres WHERE conv_id = ? AND personne_id = ? AND efface >= ?', msg.conv_id, moi, msg.id)) return false
     if (msg.auteur === moi) return true
     if (msg.etat !== 'ok') return this.estResponsable(moi, msg.auteur)
     if ((JSON.parse(msg.exclus) as string[]).includes(moi)) return false
@@ -131,6 +132,12 @@ export class Regles {
   }
 
   /* ---------- Effacements ---------- */
+  /** Un adulte supprime une discussion de SON compte. Entre adultes, quand tout le monde l'a fait, elle est effacée pour de bon. */
+  effacerPourMoi(moi: string, conv: string) {
+    const dernier = this.un<{ i: number | null }>('SELECT MAX(id) i FROM messages WHERE conv_id = ?', conv)?.i ?? 0
+    this.faire('UPDATE membres SET efface = ?1, lu = ?1, cachee = 1 WHERE conv_id = ?2 AND personne_id = ?3', dernier, conv, moi)
+    if (!this.enfantsDe(conv).length && !this.un('SELECT 1 FROM membres WHERE conv_id = ? AND (cachee = 0 OR efface < ?)', conv, dernier)) this.effacerConv(conv)
+  }
   effacerMedia(m: string | null) { if (m) { this.faire('DELETE FROM medias_blocs WHERE media_id = ?', m); this.faire('DELETE FROM medias WHERE id = ?', m) } }
   effacerConv(conv: string) {
     for (const m of this.tous<{ media_id: string | null }>('SELECT media_id FROM messages WHERE conv_id = ? AND media_id IS NOT NULL', conv)) this.effacerMedia(m.media_id)

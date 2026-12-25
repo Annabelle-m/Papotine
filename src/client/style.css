@@ -165,3 +165,7 @@ label.sw.grand{padding:12px 0}.sw.grand b{font-size:20px;display:block}.sw.grand
 /* La syllabe lue doit ressortir aussi sur les bulles et les mots déjà jaunes */
 .sy.joue{box-shadow:0 0 0 3px var(--jaune)}.ms.moi .sy.joue,mark .sy.joue{background:var(--nuit);color:#fff;box-shadow:0 0 0 3px var(--nuit)}.sy.joue i{color:inherit}
 .sansfaute{font-size:18px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.trier{display:block;margin:0 auto 14px}
+/* Le visage de celui qui écrit, à côté de sa bulle */
+.rangee{display:flex;align-items:flex-end;gap:8px}.rangee.moi{flex-direction:row-reverse}.rangee .ms{align-self:auto}.rangee .av{width:34px;height:34px}.rangee span.av{height:0}
+@media(min-width:740px){.enfant .rangee .av{width:52px;height:52px}.enfant .rangee span.av{height:0}}

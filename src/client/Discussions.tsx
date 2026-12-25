@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { heure, nomConv, poster, quoi, type Conv, type Etat } from './api.ts'
+import { appel, heure, nomConv, poster, quoi, type Conv, type Etat, type EtatAdulte } from './api.ts'
 import { Visage, Visages } from './dessins.tsx'
 import { Champ, Feuille, Formulaire, Interrupteur } from './ui.tsx'
 
@@ -13,9 +13,11 @@ const resume = (e: Etat, c: Conv) => {
   if (m.supprime) return qui + 'Message supprimé'
   return qui + (m.media ? (m.media.genre === 'video' ? 'Vidéo ' : 'Photo ') + (m.etat === 'attente' ? '(en attente) ' : m.etat === 'refuse' ? '(refusée) ' : '') : '') + m.texte
 }
-export function ListeConv({ e, liste, ouvrir, choisie, vide = true }: { vide?: boolean; e: Etat; liste: Conv[]; ouvrir: (id: string) => void; choisie?: string }) {
+export function ListeConv({ e, liste, ouvrir, choisie, vide = true, oter }: { oter?: (c: Conv) => void; vide?: boolean; e: Etat; liste: Conv[]; ouvrir: (id: string) => void; choisie?: string }) {
   if (!liste.length) return vide && <p className="vide">Pas encore de discussion.</p>
-  return <>{[...liste].sort((a, b) => (b.dernier?.cree ?? b.cree) - (a.dernier?.cree ?? a.cree)).map((c) => (
+  return <>{[...liste].sort((a, b) => (b.dernier?.cree ?? b.cree) - (a.dernier?.cree ?? a.cree)).map((c) => oter ? (
+    <div key={c.id} className="li"><VisageConv e={e} c={c} /><div><b>{nomConv(e, c)}</b><p>{resume(e, c)}</p></div><button className="mini non" onClick={() => oter(c)}>Supprimer</button></div>
+  ) : (
     <button key={c.id} className="li" aria-current={c.id === choisie || undefined} onClick={() => ouvrir(c.id)}><VisageConv e={e} c={c} /><div><b>{nomConv(e, c)}</b><p>{resume(e, c)}</p></div><span className="h">{c.dernier && heure(c.dernier.cree)}{c.nonLus > 0 && <span className="pt">{c.nonLus}</span>}</span></button>
   ))}</>
 }
@@ -32,4 +34,11 @@ export function NouvelleDiscussion({ e, fermer, ouvrir }: { e: Etat; fermer: () 
         </Formulaire>)}
     </Feuille>
   )
+}
+
+/** Supprimer une discussion : pour tout le monde si mon enfant y est, sinon seulement de mon compte. */
+export function SupprimerConv({ e, conv, fermer, fini }: { e: EtatAdulte; conv: Conv; fermer: () => void; fini: () => Promise<unknown> }) {
+  const pourTous = conv.membres.some((m) => e.enfants.some((x) => x.id === m))
+  return <Feuille titre="Supprimer la discussion ?" fermer={fermer}><p><b>{nomConv(e, conv)}</b></p><p>{pourTous ? 'Tous ses messages, photos et vidéos seront effacés pour tout le monde, historique compris.' : "Elle disparaît de ton compte, avec ses messages. Les autres la gardent. Si quelqu'un t'écrit, elle revient avec les nouveaux messages seulement."}</p>
+    <Formulaire danger bouton="Supprimer" envoyer={async () => { await appel('DELETE', `/conversations/${conv.id}`); await fini() }} /></Feuille>
 }

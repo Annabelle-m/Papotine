@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { appel, jour, nomConv, poster, type Contact, type Conv, type Fiche } from './api.ts'
 import { Icone, Visage } from './dessins.tsx'
-import { VisageConv } from './Discussions.tsx'
+import { SupprimerConv, VisageConv } from './Discussions.tsx'
 import { AConfirmer, type P } from './Parent.tsx'
 import { AIDES, Champ, ChoixImages, ChoixVisage, Feuille, Formulaire, Interrupteur, NouvellesImages, annoncer, erreur } from './ui.tsx'
 
@@ -31,7 +31,7 @@ export function Contacts({ e, etat, ...c }: { e: Fiche } & P) {
       {oter && <Feuille titre={`Supprimer ${oter.prenom} ?`} fermer={() => setOter(null)}><p>{e.prenom} et {oter.prenom} ne pourront plus s'écrire, et ne seront plus ensemble dans un groupe. Pour revenir en arrière, il faudra une nouvelle invitation.</p>
         <Interrupteur titre="Effacer aussi leurs discussions" aide="Messages et photos effacés pour de bon, pour tout le monde. Sinon, tu gardes l'historique." valeur={effacer} changer={setEffacer} />
         <Formulaire danger bouton="Supprimer" envoyer={async () => { await poster(`/enfants/${e.id}/contacts/${oter.id}`, { etat: 'retire', effacer }); await c.rafraichir(); setOter(null) }} /></Feuille>}
-      {conv && <Feuille titre="Supprimer la discussion ?" fermer={() => setConv(null)}><p>Tous ses messages, photos et vidéos seront effacés pour tout le monde, historique compris.</p><Formulaire danger bouton="Tout supprimer" envoyer={async () => { await appel('DELETE', `/conversations/${conv.id}`); await c.rafraichir(); setConv(null) }} /></Feuille>}
+      {conv && <SupprimerConv e={etat} conv={conv} fermer={() => setConv(null)} fini={async () => { await c.rafraichir(); setConv(null) }} />}
       {inviter && <Inviter e={e} fermer={() => setInviter(false)} />}
     </>
   )

@@ -90,7 +90,7 @@ export const discussions: Route[] = [
     c.r.groupePossible(m); c.debit('conv:' + d.moi.id, 20, HEURE)
     if (m.length === 2) {
       const x = c.r.un<{ id: string }>("SELECT c.id FROM conversations c JOIN membres a ON a.conv_id = c.id AND a.personne_id = ? JOIN membres b ON b.conv_id = c.id AND b.personne_id = ? WHERE c.type = 'prive'", m[0], m[1])
-      if (x) return x
+      if (x) { c.r.faire('UPDATE membres SET cachee = 0 WHERE conv_id = ? AND personne_id = ?', x.id, d.moi.id); return x }
     }
     const conv = id()
     c.ensemble(() => {
@@ -120,7 +120,8 @@ export const discussions: Route[] = [
   }],
   ['DELETE', '/api/conversations/:id', 'adulte', (c, d) => {
     const conv = c.r.exigerConv(d.moi.id, d.p.id), m = c.r.membres(conv.id), qui = suiveurs(c, conv.id)
-    if (!m.some((x) => c.r.estResponsable(d.moi.id, x))) refuser(403, 'Seul un parent peut supprimer cette discussion.')
+    // Sans être parent d'un enfant présent, on ne la supprime que de son propre compte
+    if (!m.some((x) => c.r.estResponsable(d.moi.id, x))) { c.ensemble(() => c.r.effacerPourMoi(d.moi.id, conv.id)); return c.rafraichir([d.moi.id], conv.id) }
     c.ensemble(() => c.r.effacerConv(conv.id)); c.rafraichir(qui, conv.id)
   }],
 
@@ -167,9 +168,11 @@ export const discussions: Route[] = [
     prevenirParents(c, neuf, c.r.enfantsDe(conv.id).filter((e) => !exclus.includes(e)))
     return vueMessage(c, neuf, d.moi)
   }],
-  // Supprimer : caché pour tout le monde, sauf pour les parents des enfants présents
+  // Supprimer : caché pour tout le monde, sauf pour les parents des enfants présents. Un parent peut aussi retirer le message d'un autre
   ['DELETE', '/api/messages/:id', 'connecte', (c, d) => {
-    const { m, conv } = monMessage(c, d)
+    const x = c.r.un<Message>('SELECT * FROM messages WHERE id = ? AND supprime IS NULL', Number(d.p.id) || 0)
+    const parent = !!x && x.auteur !== d.moi.id && c.r.voit(d.moi.id, x.conv_id) && c.r.visible(x, d.moi.id) && c.r.historique(d.moi.id, x)
+    const { m, conv } = parent ? { m: x, conv: c.r.exigerConv(d.moi.id, x.conv_id) } : monMessage(c, d)
     c.r.faire('UPDATE messages SET supprime = ? WHERE id = ?', maintenant(), m.id)
     c.rafraichir(suiveurs(c, conv.id), conv.id)
   }],

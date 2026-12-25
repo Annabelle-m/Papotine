@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { appel, heure, jour, poster, quoi, type EtatAdulte, type Fiche } from './api.ts'
+import { appel, heure, jour, poster, quoi, type Conv, type EtatAdulte, type Fiche } from './api.ts'
 import { Compte } from './Compte.tsx'
 import { Conversation, Decision } from './Conversation.tsx'
 import { Icone, Visage } from './dessins.tsx'
 import { InviteNotif } from './Notifications.tsx'
-import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
+import { ListeConv, NouvelleDiscussion, SupprimerConv } from './Discussions.tsx'
 import type { Commun, Vue } from './Espace.tsx'
 import { Contacts, FicheEnfant, NouvelEnfant } from './FicheEnfant.tsx'
 import { invitationEnCours, oublierInvitation, phraseInvitation, type Invitation } from './Seuil.tsx'
@@ -13,7 +13,7 @@ import { ALERTES, BANNIS, trouver } from '../partage/mots.ts'
 
 export type P = { etat: EtatAdulte } & Commun
 export function Parent({ etat, ...c }: P) {
-  const [f, setF] = useState<'' | 'nouvelle' | 'enfant'>(''), [toutes, setToutes] = useState(false), { vue } = c
+  const [f, setF] = useState<'' | 'nouvelle' | 'enfant'>(''), [toutes, setToutes] = useState(false), [tri, setTri] = useState(false), [aOter, setAOter] = useState<Conv | null>(null), { vue } = c
   const large = useLarge(), conv = etat.conversations.find((x) => x.id === vue.conv), parent = etat.enfants.length > 0
   const attente = etat.enfants.reduce((n, e) => n + e.contacts.filter((k) => k.etat === 'attente').length + (e.principal ? e.parents.filter((k) => k.etat === 'attente').length : 0), 0)
   const nb = { disc: etat.conversations.reduce((n, x) => n + x.nonLus, 0), alertes: etat.demandes.length + etat.alertes.filter((a) => !a.lu).length + attente, famille: 0, mots: 0, aides: 0, profil: 0 }
@@ -32,8 +32,9 @@ export function Parent({ etat, ...c }: P) {
           {vue.onglet === 'disc' ? <>
             {parent && <div className="fil"><button aria-pressed={!toutes} onClick={() => setToutes(false)}>Les miennes</button><button aria-pressed={toutes} onClick={() => setToutes(true)}>Toutes celles des enfants</button></div>}
             <InviteNotif />
-            <ListeConv e={etat} liste={toutes ? etat.conversations.filter((x) => x.membres.some((m) => etat.enfants.some((e) => e.id === m))) : etat.conversations.filter((x) => x.dedans)} choisie={conv?.id} ouvrir={ouvrir} />
+            <ListeConv e={etat} liste={toutes ? etat.conversations.filter((x) => x.membres.some((m) => etat.enfants.some((e) => e.id === m))) : etat.conversations.filter((x) => x.dedans)} choisie={conv?.id} ouvrir={ouvrir} oter={tri ? setAOter : undefined} />
             <button className="btn ok plus" onClick={() => setF('nouvelle')}>Nouvelle discussion</button>
+            {etat.conversations.length > 0 && <button className="lienb trier" aria-pressed={tri} onClick={() => setTri(!tri)}>{tri ? 'Terminé' : 'Supprimer des discussions'}</button>}
           </> : vue.onglet === 'alertes' ? <Alertes {...p} /> : vue.onglet === 'profil' ? <Compte {...p} /> : enPage && fiche ? <>
             <div className="enfants">{etat.enfants.map((e) => <button key={e.id} aria-pressed={e.id === fiche.id} onClick={() => c.aller({ enfant: e.id })}><Visage n={e.avatar} taille="p" />{e.prenom}</button>)}<button className="neuf" onClick={() => setF('enfant')}>Créer un compte enfant</button></div>
             <div className="colonnes" key={fiche.id}><FicheEnfant e={fiche} {...p} /></div>
@@ -49,6 +50,7 @@ export function Parent({ etat, ...c }: P) {
       {(!conv || large) && <Menu choix={T} actif={vue.onglet} nb={nb} aller={(k) => c.aller({ onglet: k })} />}
       </div>
       {f === 'nouvelle' && <NouvelleDiscussion e={etat} fermer={() => setF('')} ouvrir={async (id) => { await c.rafraichir(); setF(''); ouvrir(id) }} />}
+      {aOter && <SupprimerConv e={etat} conv={aOter} fermer={() => setAOter(null)} fini={async () => { if (conv?.id === aOter.id) c.aller({}); await c.rafraichir(); setAOter(null) }} />}
       {f === 'enfant' && <NouvelEnfant fermer={() => setF('')} fini={async (id) => { await c.rafraichir(); setF(''); c.aller({ onglet: 'famille', enfant: id }) }} />}
       <Invite {...p} />
     </>

@@ -22,7 +22,7 @@ export function CodeSecours({ code, fini }: { code: string; fini: () => void }) 
 }
 
 /** Mot de passe oublié : le code de secours en donne un nouveau, avec un nouveau code de secours. */
-const Oubli = ({ fini }: { fini: (secours: string) => void }) => <Formulaire bouton="Changer le mot de passe" envoyer={async (f) => fini((await poster<{ secours: string }>('/secours', { email: String(f.get('email')), secours: String(f.get('secours')), nouveau: String(f.get('nouveau')) })).secours)}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="secours" titre="Code de secours" autoCapitalize="characters" /><Champ nom="nouveau" titre="Nouveau mot de passe" type="password" autoComplete="new-password" minLength={10} /></Formulaire>
+const Oubli = ({ fini }: { fini: (secours: string) => void }) => <Formulaire bouton="Changer le mot de passe" envoyer={async (f) => { if (f.get('nouveau') !== f.get('encore')) throw new Error('Les deux mots de passe sont différents.'); fini((await poster<{ secours: string }>('/secours', { email: String(f.get('email')), secours: String(f.get('secours')), nouveau: String(f.get('nouveau')) })).secours) }}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="secours" titre="Code de secours" autoCapitalize="characters" /><Champ nom="nouveau" titre="Nouveau mot de passe, 10 caractères minimum" type="password" autoComplete="new-password" minLength={10} /><Champ nom="encore" titre="Répète le nouveau mot de passe" type="password" autoComplete="new-password" minLength={10} /></Formulaire>
 
 export function Accueil({ installe, entrer }: { installe: boolean; entrer: () => void }) {
   const [jeton] = useState(invitationEnCours), [inv, setInv] = useState<Invitation | null>(null), [secours, setSecours] = useState(''), [err, setErr] = useState('')
@@ -79,7 +79,7 @@ export function VerrouAdulte({ moi, entrer }: { moi: Extract<Moi, { role: 'adult
       <Visage n={moi.avatar} taille="g" /><h1 className="moyen">Bonjour {moi.prenom}</h1>
       <Formulaire bouton="Entrer" envoyer={async (f) => { await poster('/compte/ouvrir', { mdp: String(f.get('mdp')) }); entrer() }}><Champ nom="mdp" titre="Mot de passe" type="password" autoComplete="current-password" /></Formulaire>
       <button className="lienb" onClick={() => setOubli(true)}>Mot de passe oublié</button>
-      <button className="btn pl" onClick={() => poster('/deconnexion').then(entrer).catch(erreur)}>Utiliser un autre compte</button>
+      <button className="lienb" onClick={() => poster('/deconnexion').then(entrer).catch(erreur)}>Utiliser un autre compte</button>
     </div></div>
   )
 }

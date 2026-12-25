@@ -57,7 +57,7 @@ function etat(c: Coeur, d: Demande) {
     const lu = r.un<{ lu: number }>('SELECT lu FROM membres WHERE conv_id = ? AND personne_id = ?', i, moi.id)?.lu ?? 0
     const nonLus = dedans ? r.nonLus(moi.id, i, lu) : 0
     return { ...conv, membres, dedans, nonLus, dernier: dernier ? vueMessage(c, dernier, moi) : null, peutEcrire: peutEcrire(c, moi, conv, membres) }
-  })
+  }).filter((x) => x.dernier || !r.un('SELECT 1 FROM membres WHERE conv_id = ? AND personne_id = ? AND cachee = 1', x.id, moi.id)) // supprimée de mon compte, jusqu'au prochain message
   const joignables = r.joignables(moi.id); joignables.forEach((j) => connus.add(j))
   const base = { conversations, joignables }
   const annuaire = () => Object.fromEntries([...connus].map((i) => r.personne(i)).filter((p) => !!p).map((p) => [p.id, { prenom: p.prenom, avatar: p.avatar, genre: p.genre }]))

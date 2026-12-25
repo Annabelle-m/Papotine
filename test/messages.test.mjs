@@ -20,7 +20,7 @@ after(() => s?.arreter())
 
 test("modifier : tout le monde lit le nouveau texte, seul le parent relit l'ancien", async () => {
   const m = ok(await lou.post(`/api/conversations/${disc}/messages`, { texte: 'Bonjoure mamie' }))
-  for (const n of [mamie, maman]) assert.equal((await n.f('PATCH', `/api/messages/${m.id}`, { texte: 'pirate' })).statut, 404, "pas le message d'un autre")
+  for (const n of [mamie, maman]) assert.equal((await n.f('PATCH', `/api/messages/${m.id}`, { texte: 'pirate' })).statut, 404, "pas le message d'un autre"); assert.equal((await mamie.f('DELETE', `/api/messages/${m.id}`)).statut, 404)
   ok(await lou.f('PATCH', `/api/messages/${m.id}`, { texte: 'Bonjour idiot' }))
   for (const n of [lou, mamie]) { const x = (await derniers(n)).at(-1); assert.deepEqual([x.texte, x.modifie, x.versions], ['Bonjour ***', true, []]) }
   assert.equal((await derniers(maman)).at(-1).versions[0].texte, 'Bonjoure mamie'); assert.equal((await maman.get('/api/etat')).alertes[0].texte, 'Bonjour idiot', 'la modification passe aussi par le filtre')
@@ -30,7 +30,7 @@ test("supprimer : effacé pour l'enfant et mamie, encore lisible par le parent",
   const m = ok(await mamie.f('POST', `/api/conversations/${disc}/media`, envoi(image(), 'image/jpeg', 'un secret de mamie')))
   ok(await maman.post(`/api/messages/${m.id}/decision`, { oui: true }))
   assert.equal((await lou.get('/api/etat')).conversations[0].nonLus, 1)
-  for (const n of [lou, maman]) assert.equal((await n.f('DELETE', `/api/messages/${m.id}`)).statut, 404)
+  assert.equal((await lou.f('DELETE', `/api/messages/${m.id}`)).statut, 404)
   ok(await mamie.f('DELETE', `/api/messages/${m.id}`)); assert.equal((await mamie.f('DELETE', `/api/messages/${m.id}`)).statut, 404); assert.equal((await mamie.f('PATCH', `/api/messages/${m.id}`, { texte: 'x' })).statut, 404)
   for (const n of [lou, mamie]) {
     const x = (await derniers(n)).at(-1); assert.deepEqual([x.texte, x.media, x.versions], ['', null, []]); assert.ok(x.supprime)
@@ -114,4 +114,22 @@ test('supprimer un contact le sort des groupes, et efface leurs discussions si l
   const jeton = (await maman.post(`/api/enfants/${louId}/invitations`, { type: 'proche' })).lien.split('=')[1]; ok(await mamie.post('/api/invitation/accepter', { jeton })); ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'ok' }))
   const h = ok(await maman.post('/api/conversations', { membres: [louId, mamieId], nom: 'Encore' })).id
   ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'retire', effacer: true })); for (const x of [disc, h]) assert.equal((await liste(maman)).includes(x), false)
+})
+
+test('un adulte supprime une discussion de son compte, les autres la gardent', async () => {
+  const jeton = (await maman.post(`/api/enfants/${louId}/invitations`, { type: 'proche' })).lien.split('=')[1]; ok(await mamie.post('/api/invitation/accepter', { jeton })); const mamieId = (await mamie.get('/api/etat')).moi.id, mamanId = (await maman.get('/api/etat')).moi.id; ok(await maman.post(`/api/enfants/${louId}/contacts/${mamieId}`, { etat: 'ok' }))
+  const a = async (n, id) => (await n.get('/api/etat')).conversations.find((c) => c.id === id), textes = async (n, id) => (await n.get(`/api/conversations/${id}/messages`)).messages.map((m) => m.texte)
+  // Avec l'enfant : mamie l'efface chez elle, Lou et maman gardent tout
+  const d = ok(await lou.post('/api/conversations', { membres: [mamieId] })).id; ok(await mamie.post(`/api/conversations/${d}/messages`, { texte: 'un' })); ok(await mamie.f('DELETE', `/api/conversations/${d}`))
+  assert.equal(await a(mamie, d), undefined); for (const n of [lou, maman]) assert.deepEqual(await textes(n, d), ['un'])
+  ok(await lou.post(`/api/conversations/${d}/messages`, { texte: 'deux' })); assert.equal((await a(mamie, d)).nonLus, 1); assert.deepEqual(await textes(mamie, d), ['deux'], "l'ancien ne revient pas")
+  // Entre adultes : chacun la sienne, puis effacée pour de bon ; rouvrir marche
+  const e = ok(await maman.post('/api/conversations', { membres: [mamieId] })).id; ok(await mamie.post(`/api/conversations/${e}/messages`, { texte: 'secret' })); ok(await maman.f('DELETE', `/api/conversations/${e}`)); assert.equal(await a(maman, e), undefined); assert.ok(await a(mamie, e))
+  assert.equal(ok(await maman.post('/api/conversations', { membres: [mamieId] })).id, e); assert.ok(await a(maman, e), 'rouverte, vide'); assert.deepEqual(await textes(maman, e), [])
+  ok(await maman.f('DELETE', `/api/conversations/${e}`)); ok(await mamie.f('DELETE', `/api/conversations/${e}`)); assert.equal((await mamie.get(`/api/conversations/${e}/messages`)).statut, 404); assert.ok(mamanId)
+})
+
+test("un parent retire n'importe quel message des discussions de son enfant", async () => {
+  const mamieId = (await mamie.get('/api/etat')).moi.id, d = ok(await lou.post('/api/conversations', { membres: [mamieId] })).id, lire = async (n) => (await n.get(`/api/conversations/${d}/messages`)).messages
+  for (const n of [mamie, lou]) { const m = ok(await n.post(`/api/conversations/${d}/messages`, { texte: 'à retirer' })); ok(await maman.f('DELETE', `/api/messages/${m.id}`)); for (const x of [lou, mamie]) assert.equal((await lire(x)).find((y) => y.id === m.id).texte, ''); assert.equal((await lire(maman)).find((y) => y.id === m.id).texte, 'à retirer'); assert.equal((await maman.f('DELETE', `/api/messages/${m.id}`)).statut, 404) }
 })

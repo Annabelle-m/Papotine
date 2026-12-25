@@ -38,5 +38,8 @@ export const ACCORDS = [
   `CREATE TABLE accords (message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, etat TEXT NOT NULL DEFAULT 'attente' CHECK (etat IN ('attente','non')), PRIMARY KEY (message_id, enfant_id))`,
   `CREATE INDEX accords_enfant ON accords (enfant_id, etat)`,
   // Relire l'orthographe d'un adulte avant qu'un enfant lise son message
-  `ALTER TABLE identifiants ADD COLUMN corriger INTEGER NOT NULL DEFAULT 1`
+  `ALTER TABLE identifiants ADD COLUMN corriger INTEGER NOT NULL DEFAULT 1`,
+  // Discussion supprimée par un adulte, pour lui seul : ce qui précède `efface` ne s'affiche plus chez lui
+  `ALTER TABLE membres ADD COLUMN efface INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE membres ADD COLUMN cachee INTEGER NOT NULL DEFAULT 0`
 ]
