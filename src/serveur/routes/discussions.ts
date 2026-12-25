@@ -43,24 +43,29 @@ function deposer(c: Coeur, d: Demande, conv: Conv, txt: string, media: string | 
 const genreMedia = (c: Coeur, m: string | null) => (m ? c.r.un<{ genre: string }>('SELECT genre FROM medias WHERE id = ?', m)?.genre : undefined)
 
 /** Mots surveillés : alertes aux parents, puis tous ceux qui suivent la discussion se mettent à jour. */
-function prevenirParents(c: Coeur, m: Message, enfants: string[]) {
-  const alertes = c.r.alerter(m, enfants)
+function prevenirParents(c: Coeur, m: Message, enfants: string[], dejaPrevenus: string[] = [], aValider: string[] = []) {
+  const alertes = c.r.alerter(m, enfants, aValider).filter((x) => !dejaPrevenus.includes(x))
   c.rafraichir(suiveurs(c, m.conv_id), m.conv_id)
   c.notifier(alertes, { titre: 'Mot repéré', texte: `Un mot surveillé est apparu dans une discussion avec ${c.r.personne(m.auteur)!.prenom}.`, vers: '#alertes', genre: 'alerte' })
+}
+
+/** Le parent doit dire oui : on le prévient, sans citer le message. */
+function demander(c: Coeur, m: Message, attend: string[], quoi: string): string[] {
+  const { r } = c, parents = [...new Set(attend.flatMap((e) => r.responsables(e)))], prenom = r.personne(m.auteur)!.prenom, pour = attend.map((e) => r.personne(e)!.prenom).join(' et ')
+  c.notifier(parents, m.media_id ? { titre: `${prenom} veut envoyer ${quoi} à ${pour}`, texte: 'Appuie pour la voir et décider.', vers: '#alertes', genre: 'demande' } : { titre: 'Message à valider', texte: `${prenom} a écrit à ${pour} avec un mot surveillé. Appuie pour lire et décider.`, vers: '#alertes', genre: 'demande' })
+  return parents
 }
 
 /** Un message part vraiment : alertes aux parents, puis « nouveau message » à ceux qui le reçoivent. */
 function diffuser(c: Coeur, m: Message, enfants: string[], dejaVuePar?: string) {
   const { r } = c, exclus = JSON.parse(m.exclus) as string[], prenom = r.personne(m.auteur)!.prenom
-  const attend = r.demanderAccords(m, dejaVuePar), parents = [...new Set(attend.flatMap((e) => r.responsables(e)))]
-  prevenirParents(c, m, enfants)
-  const quoi = genreMedia(c, m.media_id) === 'video' ? 'une vidéo' : 'une photo'
-  c.notifier(parents, { titre: `${prenom} veut envoyer ${quoi} à ${attend.map((e) => r.personne(e)!.prenom).join(' et ')}`, texte: 'Appuie pour la voir et décider.', vers: '#alertes', genre: 'demande' })
+  const quoi = genreMedia(c, m.media_id) === 'video' ? 'une vidéo' : 'une photo', attend = r.demanderAccords(m, !!m.media_id, dejaVuePar), parents = demander(c, m, attend, quoi)
+  prevenirParents(c, m, enfants, parents, attend)
   // Pas de texte dans la notification : elle s'affiche sur un écran verrouillé
   c.notifier(r.membres(m.conv_id).filter((x) => x !== m.auteur && !exclus.includes(x) && !attend.includes(x) && !parents.includes(x)), { titre: prenom, texte: m.media_id ? `t'a envoyé ${quoi}` : "t'a écrit un message", vers: '#discussion-' + m.conv_id, genre: 'message' })
 }
 
-/** Photo ou vidéo reçue par mes enfants : je dis oui ou non pour eux, pas pour les enfants des autres. */
+/** Photo, vidéo ou message retenu, reçu par mes enfants : je dis oui ou non pour eux, pas pour les enfants des autres. */
 function deciderRecue(c: Coeur, d: Demande, m: Message) {
   const { r } = c, pour = r.attendAccord(m.id).filter((e) => r.estResponsable(d.moi.id, e))
   if (!pour.length) return introuvable()
@@ -72,10 +77,10 @@ function deciderRecue(c: Coeur, d: Demande, m: Message) {
       r.faire('UPDATE membres SET lu = MIN(lu, ?) WHERE conv_id = ? AND personne_id = ?', m.id - 1, m.conv_id, e) // elle compte comme non lue
     }
     // À deux, un refus efface la photo tout de suite. Dans un groupe, les autres la gardent.
-    if (!oui && r.membres(m.conv_id).length === 2) { r.effacerMedia(m.media_id); r.faire("UPDATE messages SET etat = 'refuse' WHERE id = ?", m.id) }
+    if (!oui && m.media_id && r.membres(m.conv_id).length === 2) { r.effacerMedia(m.media_id); r.faire("UPDATE messages SET etat = 'refuse' WHERE id = ?", m.id) }
   })
   c.rafraichir(suiveurs(c, m.conv_id), m.conv_id)
-  if (oui) c.notifier(pour, { titre: r.personne(m.auteur)!.prenom, texte: `t'a envoyé ${video ? 'une vidéo' : 'une photo'}`, vers: '#discussion-' + m.conv_id, genre: 'message' })
+  if (oui) c.notifier(pour, { titre: r.personne(m.auteur)!.prenom, texte: m.media_id ? `t'a envoyé ${video ? 'une vidéo' : 'une photo'}` : "t'a écrit un message", vers: '#discussion-' + m.conv_id, genre: 'message' })
   return { ok: true }
 }
 
@@ -165,7 +170,9 @@ export const discussions: Route[] = [
       c.r.faire('INSERT INTO versions (message_id, texte, masque, cree) VALUES (?, ?, ?, ?)', m.id, m.texte, m.masque, m.modifie ?? m.cree)
       return c.r.un<Message>('UPDATE messages SET texte = ?, masque = ?, exclus = ?, modifie = ? WHERE id = ? RETURNING *', txt, c.r.masque(conv.id, txt), JSON.stringify(exclus), maintenant(), m.id)!
     })
-    prevenirParents(c, neuf, c.r.enfantsDe(conv.id).filter((e) => !exclus.includes(e)))
+    // Un mot d'alerte ajouté après coup : le message se cache de nouveau, jusqu'à l'accord du parent
+    const attend = c.r.demanderAccords(neuf, false)
+    prevenirParents(c, neuf, c.r.enfantsDe(conv.id).filter((e) => !exclus.includes(e)), demander(c, neuf, attend, 'une photo'), attend)
     return vueMessage(c, neuf, d.moi)
   }],
   // Supprimer : caché pour tout le monde, sauf pour les parents des enfants présents. Un parent peut aussi retirer le message d'un autre

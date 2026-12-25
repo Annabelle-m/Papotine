@@ -23,7 +23,7 @@ function nouveautes(a: Etat, b: Etat, ouverte: string | null): Banniere[] {
     if (c.dernier && !signale && c.id !== ouverte && c.nonLus > (v?.nonLus ?? 0)) out.push({ cle: 'm' + c.dernier.id, avatar: quoi(b, c.dernier.auteur).avatar, titre: quoi(b, c.dernier.auteur).prenom + (c.type === 'groupe' ? ', ' + nomConv(b, c) : ''), texte: c.dernier.texte || (!c.dernier.media ? 'Nouveau message' : c.dernier.media.genre === 'video' ? 'Vidéo' : 'Photo'), vers: { onglet: 'disc', conv: c.id } })
   }
   if ('demandes' in a && 'demandes' in b) {
-    for (const d of b.demandes) if (!a.demandes.some((x) => x.id === d.id)) out.push({ cle: 'd' + d.id, avatar: quoi(b, d.auteur).avatar, titre: `${quoi(b, d.auteur).prenom} veut envoyer ${d.media?.genre === 'video' ? 'une vidéo' : 'une photo'}`, texte: 'Appuie pour autoriser ou refuser.', vers: { onglet: 'alertes', conv: null } })
+    for (const d of b.demandes) if (!a.demandes.some((x) => x.id === d.id)) out.push({ cle: 'd' + d.id, avatar: quoi(b, d.auteur).avatar, titre: `${quoi(b, d.auteur).prenom} veut envoyer ${!d.media ? 'un message' : d.media.genre === 'video' ? 'une vidéo' : 'une photo'}`, texte: 'Appuie pour lire et décider.', vers: { onglet: 'alertes', conv: null } })
     for (const x of b.alertes) if (!x.lu && !a.alertes.some((y) => y.id === x.id)) out.push({ cle: 'a' + x.id, alerte: true, avatar: quoi(b, x.auteur ?? x.enfant).avatar, titre: x.genre === 'banni' ? 'Mot banni repéré' : x.genre === 'acces' ? 'Essais ratés' : "Mot d'alerte repéré", texte: x.auteur ? `${quoi(b, x.auteur).prenom} : « ${x.texte} »` : x.texte, vers: { onglet: 'alertes', conv: null } })
   }
   return out

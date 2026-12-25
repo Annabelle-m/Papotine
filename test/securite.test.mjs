@@ -104,7 +104,7 @@ test("photo d'un enfant : personne ne la voit avant l'accord d'un parent", async
   assert.equal((await mamie.get(`/api/conversations/${discMamie}/messages`)).messages.some((x) => x.id === p.id), false)
   refuse(await mamie.get(`/api/medias/${p.media.id}`), 404); refuse(await papaLeo.get(`/api/medias/${p.media.id}`), 404)
   refuse(await mamie.post(`/api/messages/${p.id}/decision`, { oui: true }), 404); refuse(await papaLeo.post(`/api/messages/${p.id}/decision`, { oui: true }), 404)
-  assert.equal((await maman.get('/api/etat')).demandes[0].id, p.id); assert.equal((await maman.brut('GET', `/api/medias/${p.media.id}`)).status, 200)
+  assert.equal((await maman.get('/api/etat')).demandes.at(-1).id, p.id); assert.equal((await maman.brut('GET', `/api/medias/${p.media.id}`)).status, 200)
   refuse(await maman.post(`/api/messages/${p.id}/decision`, { oui: true }), 200); refuse(await maman.post(`/api/messages/${p.id}/decision`, { oui: false }), 404, 'déjà décidé')
   const r = await mamie.brut('GET', `/api/medias/${p.media.id}`), o = Buffer.from(await r.arrayBuffer()); assert.equal(r.status, 200); assert.equal(o.includes('GPS'), false, 'position GPS effacée'); assert.equal(o.at(-1), 0xd9)
   assert.equal((await mamie.get('/api/etat')).conversations.find((c) => c.id === discMamie).nonLus > 0, true)

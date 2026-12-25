@@ -71,14 +71,15 @@ export class Regles {
     if (msg.auteur === moi) return true
     if (msg.etat !== 'ok') return this.estResponsable(moi, msg.auteur)
     if ((JSON.parse(msg.exclus) as string[]).includes(moi)) return false
-    return !msg.media_id || !this.un('SELECT 1 FROM accords WHERE message_id = ? AND enfant_id = ?', msg.id, moi)
+    return !this.un('SELECT 1 FROM accords WHERE message_id = ? AND enfant_id = ?', msg.id, moi)
   }
-  /** Une photo part : chaque enfant qui la reçoit attend son parent, sauf si c'est ce parent qui l'envoie ou qui vient de l'autoriser. */
-  demanderAccords(msg: Message, dejaVuePar?: string): string[] {
-    if (!msg.media_id) return []
+  /** Mot d'alerte, numéro, adresse ou lien : l'enfant ne lit ce message qu'après son parent. */
+  private aRetenir(enfant: string, texte: string) { return !!texte && (trouver(texte, this.liste(enfant, 'alertes')).length > 0 || coordonnees(texte).length > 0) }
+  /** Une photo, ou un message avec un mot d'alerte : chaque enfant qui le reçoit attend son parent, sauf si c'est ce parent qui l'envoie ou qui vient de l'autoriser. */
+  demanderAccords(msg: Message, photo: boolean, dejaVuePar?: string): string[] {
     const exclus = JSON.parse(msg.exclus) as string[]
-    const l = this.enfantsDe(msg.conv_id).filter((e) => e !== msg.auteur && !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && !(dejaVuePar && this.estResponsable(dejaVuePar, e)))
-    l.forEach((e) => this.faire('INSERT INTO accords (message_id, enfant_id) VALUES (?, ?)', msg.id, e))
+    const l = this.enfantsDe(msg.conv_id).filter((e) => e !== msg.auteur && !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && !(dejaVuePar && this.estResponsable(dejaVuePar, e)) && (photo || this.aRetenir(e, msg.texte)))
+    l.forEach((e) => this.faire('INSERT OR REPLACE INTO accords (message_id, enfant_id) VALUES (?, ?)', msg.id, e))
     return l
   }
   attendAccord(msg: number) { return this.tous<{ enfant_id: string }>("SELECT enfant_id FROM accords WHERE message_id = ? AND etat = 'attente'", msg).map((x) => x.enfant_id) }
@@ -115,7 +116,7 @@ export class Regles {
   masque(conv: string, texte: string) { return masquer(texte, [...new Set(this.enfantsDe(conv).flatMap((e) => this.liste(e, 'bannis')))]) }
 
   /** Crée les alertes d'un message et renvoie les parents à prévenir. */
-  alerter(msg: Message, enfants: string[]): string[] {
+  alerter(msg: Message, enfants: string[], aValider: string[] = []): string[] {
     const parents = new Set<string>()
     if (!msg.texte) return []
     for (const e of enfants) {
@@ -123,13 +124,13 @@ export class Regles {
       const b = trouver(msg.texte, this.liste(e, 'bannis')), a = trouver(msg.texte, this.liste(e, 'alertes'))
       const mots = [...new Set([...b, ...a].map((t) => t.mot).concat(coordonnees(msg.texte)))]
       if (!mots.length) continue
-      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id)
+      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id, aValider.includes(e)) // déjà demandé au parent : pas une deuxième alerte à lire
       this.responsables(e).forEach((p) => parents.add(p))
     }
     return [...parents]
   }
-  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null) {
-    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant())
+  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null, lu = false) {
+    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree, lu) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant(), lu ? 1 : 0)
   }
 
   /* ---------- Temps d'écran ---------- */

@@ -34,11 +34,12 @@ const toucher = (c: Coeur, enfant: string, ...autres: string[]) => c.rafraichir(
 
 export const vueMessage = (c: Coeur, m: Message, moi: Personne) => {
   const historique = !!(m.supprime || m.modifie) && c.r.historique(moi.id, m), cache = !!m.supprime && !historique
-  const attend = m.media_id && m.etat === 'ok' && !m.supprime ? c.r.attendAccord(m.id) : [], pour = attend.filter((e) => c.r.estResponsable(moi.id, e))
+  const attend = m.etat === 'ok' && !m.supprime ? c.r.attendAccord(m.id) : [], pour = attend.filter((e) => c.r.estResponsable(moi.id, e))
   return {
     id: m.id, conv: m.conv_id, auteur: m.auteur, texte: cache ? '' : m.masque, etat: m.etat, cree: m.cree, modifie: !!m.modifie, supprime: m.supprime, versions: historique && m.modifie ? c.r.versions(m.id) : [],
     media: !m.media_id || cache ? null : m.etat !== 'refuse' ? { id: m.media_id, genre: c.r.un<{ genre: string }>('SELECT genre FROM medias WHERE id = ?', m.media_id)?.genre ?? 'photo' } : { id: '', genre: 'photo' },
     nonRemis: moi.genre === 'adulte' && (JSON.parse(m.exclus) as string[]).some((x) => c.r.estResponsable(moi.id, x)),
+    nonMontre: m.etat === 'ok' && !m.supprime && (moi.id === m.auteur || c.r.historique(moi.id, m)) && !!c.r.un("SELECT 1 FROM accords WHERE message_id = ? AND etat = 'non'", m.id),
     // pour : mes enfants qui attendent mon accord ; attendParent : dit à l'auteur que sa photo n'est pas encore visible
     pour, attendParent: moi.id === m.auteur && attend.length > 0,
     aDecider: pour.length > 0 || (m.etat === 'attente' && !m.supprime && moi.id !== m.auteur && c.r.estResponsable(moi.id, m.auteur))

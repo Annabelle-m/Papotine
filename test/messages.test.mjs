@@ -153,3 +153,14 @@ test('un parent change le statut d\'un adulte : proche, parent, et retour', asyn
   ok(await changer(maman, moi, 'proche')); assert.equal((await mamie.get('/api/etat')).enfants.length, 0); assert.equal((await maman.get('/api/etat')).enfants[0].contacts.find((k) => k.id === moi).etat, 'ok'); assert.equal((await changer(maman, mamanId, 'proche')).statut, 400)
   ok(await maman.post(`/api/enfants/${louId}/contacts/${moi}`, { etat: 'bloque' })); assert.equal((await changer(maman, moi, 'parent')).statut, 404, 'pas une personne bloquée')
 })
+
+test("message reçu avec un mot d'alerte : l'enfant ne le lit qu'après l'accord de son parent", async () => {
+  const moi = (await mamie.get('/api/etat')).moi.id; ok(await maman.post(`/api/enfants/${louId}/contacts/${moi}`, { etat: 'ok' })); const d = ok(await lou.post('/api/conversations', { membres: [moi] })).id
+  const lire = async (n, id) => (await n.get(`/api/conversations/${d}/messages`)).messages.find((x) => x.id === id), ecrire = async (n, texte) => ok(await n.post(`/api/conversations/${d}/messages`, { texte })), decider = (id, oui) => maman.post(`/api/messages/${id}/decision`, { oui })
+  await maman.get('/api/recues'); const a = await ecrire(mamie, 'garde ce secret'); assert.equal(a.attendParent, true); assert.equal(await lire(lou, a.id), undefined); assert.equal(JSON.stringify(await lou.get('/api/etat')).includes('secret'), false)
+  const q = (await maman.get('/api/etat')).demandes; assert.deepEqual(q.map((x) => [x.id, x.pour, x.media]), [[a.id, [louId], null]]); ok(await decider(a.id, true)); assert.equal((await lire(lou, a.id)).texte, 'garde ce secret')
+  const b = await ecrire(mamie, 'appelle le 06 12 34 56 78'); ok(await decider(b.id, false)); assert.equal(await lire(lou, b.id), undefined); assert.equal((await lire(mamie, b.id)).nonMontre, true); assert.equal((await lire(maman, b.id)).texte.startsWith('appelle'), true, 'le parent garde le texte')
+  const c = await ecrire(mamie, 'bonne nuit'); assert.ok(await lire(lou, c.id)); ok(await mamie.f('PATCH', `/api/messages/${c.id}`, { texte: 'notre secret' })); assert.equal(await lire(lou, c.id), undefined, 'mot ajouté après coup : retenu'); ok(await decider(c.id, true)); assert.ok(await lire(lou, c.id))
+  const e = await ecrire(lou, 'un secret'); assert.ok(await lire(mamie, e.id), "ce que l'enfant écrit part, avec une alerte"); assert.equal((await maman.get('/api/etat')).demandes.length, 0)
+  const m = ok(await maman.post(`/api/conversations/${d}/messages`, { texte: 'mon secret' })); assert.ok(await lire(lou, m.id), 'son propre parent écrit librement')
+})
