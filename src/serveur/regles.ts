@@ -1,9 +1,9 @@
-import { id, introuvable, maintenant, refuser } from './outils.ts'
-import { BANNIS, ALERTES, coordonnees, masquer, trouver } from '../partage/mots.ts'
+import { HEURE, MIN, id, introuvable, maintenant, refuser } from './outils.ts'
+import { BANNIS, ALERTES, coordonnees, masquer, recoller, trouver } from '../partage/mots.ts'
 
 export type Personne = { id: string; genre: 'adulte' | 'enfant'; prenom: string; avatar: number; etat: 'actif' | 'pause' }
 export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number }
-export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number; modifie: number | null; supprime: number | null }
+export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number; modifie: number | null; supprime: number | null; lien: number | null; recolle: string | null }
 export type Ecran = { limite: number; pause: number; utilise: number; dernier: number; jusqua: number; averti: number }
 type Valeur = string | number | null | ArrayBuffer
 
@@ -79,15 +79,61 @@ export class Regles {
   envoiARetenir(enfant: string, conv: string, texte: string) { return this.personne(enfant)?.genre === 'enfant' && this.aRetenir(enfant, texte) && !this.entreParents(enfant, conv) }
   /** Avec ses parents tout est permis : aucune validation, ni pour les messages ni pour les photos. */
   entreParents(enfant: string, conv: string) { return this.membres(conv).every((x) => x === enfant || this.estResponsable(x, enfant)) }
+  /* Mots découpés sur plusieurs messages : on relit chaque message collé aux précédents du même auteur (30 minutes, 20 messages). */
+  private chercherMorceaux(msg: Message, liste: string[], numeros: boolean): { mot: string; l: Message[]; debut: number; fin: number } | null {
+    if (!msg.texte || msg.lien) return null
+    const q = "SELECT * FROM messages WHERE conv_id = ? AND auteur = ? AND supprime IS NULL AND etat = 'ok' AND lien IS NULL AND texte <> '' AND cree > ?", t = maintenant() - 30 * MIN
+    const l = [...this.tous<Message>(q + ' AND id < ? ORDER BY id DESC LIMIT 19', msg.conv_id, msg.auteur, t, msg.id).reverse(), msg, ...this.tous<Message>(q + ' AND id > ? ORDER BY id LIMIT 10', msg.conv_id, msg.auteur, t, msg.id)]
+    const x = recoller(l.map((m) => m.texte), l.indexOf(msg), liste, numeros)
+    return x && { mot: x.mot, l: l.slice(x.de, x.a + 1), debut: x.debut, fin: x.fin }
+  }
+  /** Mot banni recollé : tous ses morceaux sont masqués, même ceux déjà partis. Rend les parents à prévenir. */
+  masquerMorceaux(msg: Message): string[] {
+    const enfants = this.enfantsDe(msg.conv_id), x = this.chercherMorceaux(msg, [...new Set(enfants.flatMap((e) => this.liste(e, 'bannis')))], false)
+    if (!x) return []
+    x.l.forEach((m, i) => { const avant = i ? '' : m.texte.slice(0, x.debut), apres = i === x.l.length - 1 ? m.texte.slice(x.fin) : ''; this.faire('UPDATE messages SET masque = ? WHERE id = ?', this.masque(m.conv_id, avant) + '***' + this.masque(m.conv_id, apres), m.id) })
+    const exclus = JSON.parse(msg.exclus) as string[], pour = enfants.filter((e) => !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && this.liste(e, 'bannis').includes(x.mot))
+    pour.forEach((e) => this.creerAlerte(e, 'banni', `${x.l.map((m) => m.texte).join(' + ')} = ${x.mot}`, [x.mot], msg.auteur, msg.conv_id, false, msg.id))
+    return [...new Set(pour.flatMap((e) => this.responsables(e)))]
+  }
+  /** Mot d'alerte recollé : les morceaux sont liés, ils seront montrés ou refusés ensemble. */
+  lierMorceaux(msg: Message, enfant: string): Message[] {
+    const x = this.chercherMorceaux(msg, this.liste(enfant, 'alertes'), true)
+    if (!x) return []
+    x.l.forEach((m) => this.faire('UPDATE messages SET lien = ? WHERE id = ?', msg.id, m.id)); this.faire('UPDATE messages SET recolle = ? WHERE id = ?', x.mot, msg.id)
+    return x.l
+  }
+  morceaux(msg: Message): Message[] { return msg.lien ? this.tous<Message>('SELECT * FROM messages WHERE lien = ? ORDER BY id', msg.lien) : [msg] }
+  detailMorceaux(msg: Message): string { return msg.recolle ? `${this.morceaux(msg).map((m) => m.texte).join(' + ')} = ${msg.recolle}` : '' }
+  delier(lien: number) { this.faire('UPDATE messages SET lien = NULL, recolle = NULL WHERE lien = ?', lien) }
+  /** Un morceau est supprimé : le mot n'existe plus, les autres morceaux sont rendus. */
+  libererMorceaux(msg: Message) {
+    if (!msg.lien) return
+    for (const m of this.morceaux(msg)) if (m.id !== msg.id) { this.faire("DELETE FROM accords WHERE message_id = ? AND etat = 'attente'", m.id); this.faire("UPDATE messages SET etat = 'ok' WHERE id = ? AND etat = 'attente'", m.id) }
+    this.delier(msg.lien)
+  }
+
+  /** Trop de messages à la suite sans réponse : l'heure à laquelle on pourra réécrire, ou 0. Entre l'enfant et ses parents, pas de limite. */
+  attendreReponse(auteur: string, conv: string): number {
+    const l = this.enfantsDe(conv).filter((e) => (e === auteur ? !this.entreParents(e, conv) : !this.estResponsable(auteur, e))).map((e) => this.suite(e)).filter((n) => n > 0)
+    if (!l.length) return 0
+    const max = Math.min(...l), d = this.tous<{ auteur: string; cree: number }>('SELECT auteur, cree FROM messages WHERE conv_id = ? ORDER BY id DESC LIMIT ?', conv, max), fin = Math.min(...d.map((m) => m.cree)) + HEURE
+    return d.length === max && d.every((m) => m.auteur === auteur) && fin > maintenant() ? fin : 0
+  }
+  suite(enfant: string) { return this.un<{ suite: number }>('SELECT suite FROM enfants WHERE personne_id = ?', enfant)?.suite ?? 0 }
+
   /** Une photo, ou un message avec un mot d'alerte : chaque enfant qui le reçoit attend son parent, sauf si c'est ce parent qui l'envoie ou qui vient de l'autoriser. */
   demanderAccords(msg: Message, photo: boolean, dejaVuePar?: string): string[] {
     const exclus = JSON.parse(msg.exclus) as string[]
-    const l = this.enfantsDe(msg.conv_id).filter((e) => e !== msg.auteur && !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && !(dejaVuePar && this.estResponsable(dejaVuePar, e)) && (photo || this.aRetenir(e, msg.texte)))
-    l.forEach((e) => this.faire('INSERT OR REPLACE INTO accords (message_id, enfant_id) VALUES (?, ?)', msg.id, e))
-    return l
+    const l = this.enfantsDe(msg.conv_id).filter((e) => e !== msg.auteur && !exclus.includes(e) && !this.estResponsable(msg.auteur, e) && !(dejaVuePar && this.estResponsable(dejaVuePar, e)) )
+    return l.filter((e) => {
+      const m = photo || this.aRetenir(e, msg.texte) ? [msg] : this.lierMorceaux(msg, e)
+      m.forEach((x) => this.faire('INSERT OR REPLACE INTO accords (message_id, enfant_id) VALUES (?, ?)', x.id, e))
+      return m.length > 0
+    })
   }
   /** On garde qui a décidé, pour l'historique des parents et pour le dire à l'auteur. */
-  noterDecision(msg: number, enfant: string, adulte: Personne, oui: boolean, quoi: string) { this.faire('INSERT INTO decisions (message_id, enfant_id, adulte_id, prenom, oui, quoi, cree) VALUES (?, ?, ?, ?, ?, ?, ?)', msg, enfant, adulte.id, adulte.prenom, oui ? 1 : 0, quoi, maintenant()) }
+  noterDecision(msg: number, enfant: string, adulte: Personne, oui: boolean, quoi: string, texte: string | null = null) { this.faire('INSERT INTO decisions (message_id, enfant_id, adulte_id, prenom, oui, quoi, texte, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', msg, enfant, adulte.id, adulte.prenom, oui ? 1 : 0, quoi, texte, maintenant()) }
   refusePar(msg: number): string { return [...new Set(this.tous<{ adulte_id: string; prenom: string }>('SELECT adulte_id, prenom FROM decisions WHERE message_id = ? AND oui = 0 AND id IN (SELECT MAX(id) FROM decisions WHERE message_id = ? GROUP BY enfant_id)', msg, msg).map((x) => this.personne(x.adulte_id)?.prenom ?? x.prenom))].join(' et ') }
   attendAccord(msg: number) { return this.tous<{ enfant_id: string }>("SELECT enfant_id FROM accords WHERE message_id = ? AND etat = 'attente'", msg).map((x) => x.enfant_id) }
   /** Seuls les parents d'un enfant de la discussion relisent un message supprimé ou ses anciennes versions. */

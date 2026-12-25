@@ -61,6 +61,8 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
     marquer(); document.addEventListener('visibilitychange', marquer); return () => document.removeEventListener('visibilitychange', marquer)
   }, [ms, conv.dedans, conv.nonLus])
 
+  useEffect(() => { const t = conv.attendre - Date.now(); if (t <= 0) return; const i = setTimeout(c.rafraichir, t + 500); return () => clearTimeout(i) }, [conv.attendre])
+
   /* Idées de mots pendant que l'enfant écrit */
   const ajouter = (l: Idee[], devant = false) => setIdees((v) => { const n = l.filter((i) => !non.current.has(i.de) && motsDe(zone.current?.value ?? '').includes(i.de)); return devant ? [...n, ...v.filter((x) => !n.some((y) => y.de === x.de))] : [...v, ...n.filter((x) => !v.some((y) => y.de === x.de))] })
   useEffect(() => {
@@ -111,7 +113,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
             {!!m.supprime && <p className="att">{m.texte || m.media ? `Supprimé ${jour(m.supprime).toLowerCase()} à ${heure(m.supprime)}, visible seulement par les parents` : 'Message supprimé'}</p>}
             <Piece m={m} charge={versLeBas} />
             {m.etat === 'refuse' && !m.media && !m.supprime && <p className="att">Message non envoyé : {m.refusPar || 'un parent'} a dit non</p>}
-            {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne voit pas encore ce message` : "Un parent doit d'abord dire oui"}</p>}{m.nonMontre && <p className="att">Non remis : {m.refusPar || 'un parent'} a dit non</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
+            {m.etat === 'attente' && !m.supprime && <p className="att">{moi ? 'En attente du oui de tes parents' : 'En attente de ton accord'}</p>}{(m.attendParent || m.pour.length > 0) && <p className="att">{m.pour.length ? `${m.pour.map((x) => quoi(etat, x).prenom).join(' et ')} ne voit pas encore ce message` : "Un parent doit d'abord dire oui"}</p>}{m.nonMontre && <p className="att">Non remis : {m.refusPar || 'un parent'} a dit non</p>}{m.recolle && <p className="att">Mot découpé : {m.recolle}</p>}{m.aDecider && <Decision etat={etat} m={m} fini={() => { charger(); c.rafraichir() }} />}
             {m.texte && <div className="tx">{aides?.lire ? <TexteSyl t={m.texte} choisir={setMot} cle={'m' + m.id} /> : m.texte}</div>}
             {m.versions.length > 0 && <details className="hist"><summary>Avant modification</summary>{m.versions.map((v) => <p key={v.cree}>{v.texte}<small>{jour(v.cree)}, {heure(v.cree)}</small></p>)}</details>}
             <div className="pied">{aides?.lire && m.texte && <button className="ic" aria-label="Écouter le message" onClick={() => direPhrase(m.texte.replace(/\*/g, ' '), 'm' + m.id).catch(erreur)}><Icone n="son" /></button>}{m.nonRemis && 'non remis à ton enfant, '}{m.modifie && (!m.supprime || m.texte) && 'modifié, '}{heure(m.cree)}{(moi || mienne) && !m.supprime && <button className="ic pts" aria-label={moi ? 'Modifier ou supprimer ce message' : 'Supprimer ce message'} onClick={() => { setSur(false); setChoix(m) }}><Icone n="pts" /></button>}</div>
@@ -121,7 +123,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
         {pret && !ms.length && <p className="inf">Dis bonjour !</p>}
       </div>
       {mot && <Loupe key={mot} mot={mot} fermer={() => setMot('')} />}
-      {!conv.peutEcrire ? <div className="stop">Cette discussion est en pause.{enfant && ' Parles-en avec tes parents.'}</div> : <>
+      {conv.attendre > Date.now() && conv.peutEcrire && !modif ? <div className="stop">Attends une réponse pour écrire encore, ou reviens à {heure(conv.attendre + 59_999)}.</div> : !conv.peutEcrire ? <div className="stop">Cette discussion est en pause.{enfant && ' Parles-en avec tes parents.'}</div> : <>
         {aides && txt.trim() && <div className="aide"><Ecouter t={txt} cle="txt" change={(j) => setEcoute(j ? 'txt' : '')} />{(aides.ecrire || ecoute === 'txt') && <div className="lec"><TexteSyl t={txt} cle="txt" /></div>}
           {idees.slice(0, 2).map((i) => <div key={i.de} className="idee"><span>Tu veux dire</span><button type="button" className="prop" onClick={() => { setTxt(remplacer(txt, i)); zone.current?.focus(); direMot(i.par).catch(() => {}) }}>{i.par}</button><button type="button" className="ic" aria-label={`Écouter ${i.par}`} onClick={() => direMot(i.par).catch(erreur)}><Icone n="son" /></button><button type="button" className="ic" aria-label="Non, garder mon mot" onClick={() => { non.current.add(i.de); setIdees(idees.filter((x) => x !== i)) }}><Icone n="x" /></button></div>)}</div>}
         {modif && <div className="modif"><b>Tu modifies ton message</b><button type="button" className="ic" aria-label="Ne pas modifier" onClick={annulerModif}><Icone n="x" /></button></div>}

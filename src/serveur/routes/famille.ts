@@ -43,7 +43,8 @@ export const vueMessage = (c: Coeur, m: Message, moi: Personne) => {
     refusPar: !m.supprime && (moi.id === m.auteur || c.r.historique(moi.id, m)) ? c.r.refusePar(m.id) : '',
     // pour : mes enfants qui attendent mon accord ; attendParent : dit à l'auteur que sa photo n'est pas encore visible
     pour, attendParent: moi.id === m.auteur && attend.length > 0,
-    aDecider: pour.length > 0 || (m.etat === 'attente' && !m.supprime && moi.id !== m.auteur && c.r.estResponsable(moi.id, m.auteur))
+    recolle: m.lien === m.id && (pour.length > 0 || c.r.estResponsable(moi.id, m.auteur)) ? c.r.detailMorceaux(m) : '',
+    aDecider: !(m.lien && m.lien !== m.id) && (pour.length > 0 || (m.etat === 'attente' && !m.supprime && moi.id !== m.auteur && c.r.estResponsable(moi.id, m.auteur)))
   }
 }
 
@@ -59,7 +60,7 @@ function etat(c: Coeur, d: Demande) {
     if (dernier) connus.add(dernier.auteur)
     const lu = r.un<{ lu: number }>('SELECT lu FROM membres WHERE conv_id = ? AND personne_id = ?', i, moi.id)?.lu ?? 0
     const nonLus = dedans ? r.nonLus(moi.id, i, lu) : 0
-    return { ...conv, membres, dedans, entreParents: !adulte && r.entreParents(moi.id, i), nonLus, dernier: dernier ? vueMessage(c, dernier, moi) : null, peutEcrire: peutEcrire(c, moi, conv, membres) }
+    return { ...conv, membres, dedans, entreParents: !adulte && r.entreParents(moi.id, i), nonLus, dernier: dernier ? vueMessage(c, dernier, moi) : null, peutEcrire: peutEcrire(c, moi, conv, membres), attendre: r.attendreReponse(moi.id, i) }
   }).filter((x) => x.dernier || !r.un('SELECT 1 FROM membres WHERE conv_id = ? AND personne_id = ? AND cachee = 1', x.id, moi.id)) // supprimée de mon compte, jusqu'au prochain message
   const joignables = r.joignables(moi.id); joignables.forEach((j) => connus.add(j))
   const base = { conversations, joignables }
@@ -72,18 +73,19 @@ function etat(c: Coeur, d: Demande) {
     principal: !!r.un('SELECT 1 FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND principal = 1', e.id, moi.id),
     contacts: r.tous<{ autre_id: string; etat: string }>('SELECT autre_id, etat FROM contacts WHERE enfant_id = ?', e.id).map((k) => { const p = r.personne(k.autre_id)!; return { id: p.id, prenom: p.prenom, avatar: p.avatar, genre: p.genre, etat: k.etat, email: courriel(p.id), parents: p.genre === 'enfant' ? r.responsables(p.id).map((x) => r.personne(x)!.prenom).join(', ') : undefined, accordAutre: p.genre === 'adulte' || !!r.un("SELECT 1 FROM contacts WHERE enfant_id = ? AND autre_id = ? AND etat = 'ok'", p.id, e.id) } }),
     parents: r.tous<{ adulte_id: string; principal: number; etat: string }>('SELECT adulte_id, principal, etat FROM responsables WHERE enfant_id = ?', e.id).map((k) => { const p = r.personne(k.adulte_id)!; return { id: p.id, prenom: p.prenom, avatar: p.avatar, etat: k.etat, principal: !!k.principal, email: courriel(p.id) } }),
+    suite: r.suite(e.id),
     ecran: (() => { const l = r.ecran(e.id); return { limite: l?.limite ?? 0, pause: l?.pause ?? 60, utilise: l && !(l.jusqua && l.jusqua <= maintenant()) && jourParis(l.dernier) === jourParis(maintenant()) ? Math.max(0, Math.floor(l.utilise / MIN)) : 0, jusqua: r.enPause(e.id) } })(),
     appareils: r.tous<{ sid: string; libelle: string; vu: number }>("SELECT sid, libelle, vu FROM sessions WHERE personne_id = ? AND genre = 'appareil' ORDER BY vu DESC", e.id),
     mots: { bannis: r.liste(e.id, 'bannis'), alertes: r.liste(e.id, 'alertes') }
   }))
-  const aVoir = enfants.flatMap((e) => r.tous<Message>("SELECT * FROM messages WHERE supprime IS NULL AND ((etat = 'attente' AND auteur = ?1) OR (etat = 'ok' AND id IN (SELECT message_id FROM accords WHERE enfant_id = ?1 AND etat = 'attente')))", e.id))
+  const aVoir = enfants.flatMap((e) => r.tous<Message>("SELECT * FROM messages WHERE supprime IS NULL AND (lien IS NULL OR lien = id) AND ((etat = 'attente' AND auteur = ?1) OR (etat = 'ok' AND id IN (SELECT message_id FROM accords WHERE enfant_id = ?1 AND etat = 'attente')))", e.id))
   const demandes = [...new Map(aVoir.map((m) => [m.id, m])).values()].sort((a, b) => a.id - b.id).map((m) => vueMessage(c, m, moi))
   const alertes = enfants.flatMap((e) => r.tous<{ id: string; genre: string; auteur: string | null; conv_id: string | null; texte: string; mots: string; cree: number; lu: number }>("SELECT * FROM alertes a WHERE enfant_id = ?1 AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.message_id = a.message_id) AND NOT EXISTS (SELECT 1 FROM accords k WHERE k.message_id = a.message_id) AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = a.message_id AND m.etat = 'attente') ORDER BY cree DESC LIMIT 50", e.id).map((a) => { if (a.auteur) connus.add(a.auteur); return { ...a, enfant: e.id, conv: a.conv_id && r.voit(moi.id, a.conv_id) ? a.conv_id : null, mots: JSON.parse(a.mots) as string[], lu: !!a.lu } })).sort((a, b) => b.cree - a.cree)
   // Ce que les parents ont affiché ou refusé, du plus récent au plus ancien
-  const historique = enfants.flatMap((e) => r.tous<{ id: number; message_id: number; adulte_id: string; prenom: string; oui: number; quoi: string; cree: number }>('SELECT id, message_id, adulte_id, prenom, oui, quoi, cree FROM decisions WHERE enfant_id = ? ORDER BY id DESC LIMIT 50', e.id).flatMap((x) => {
+  const historique = enfants.flatMap((e) => r.tous<{ id: number; message_id: number; adulte_id: string; prenom: string; oui: number; quoi: string; texte: string | null; cree: number }>('SELECT id, message_id, adulte_id, prenom, oui, quoi, texte, cree FROM decisions WHERE enfant_id = ? ORDER BY id DESC LIMIT 50', e.id).flatMap((x) => {
     const m = r.un<Message>('SELECT * FROM messages WHERE id = ?', x.message_id); if (!m || !r.voit(moi.id, m.conv_id)) return []
     connus.add(m.auteur); const v = vueMessage(c, m, moi)
-    return [{ id: x.id, enfant: e.id, auteur: m.auteur, conv: m.conv_id, texte: m.texte, media: v.media?.id ? v.media : null, quoi: x.quoi, oui: !!x.oui, par: r.personne(x.adulte_id)?.prenom ?? x.prenom, parMoi: x.adulte_id === moi.id, cree: x.cree }]
+    return [{ id: x.id, enfant: e.id, auteur: m.auteur, conv: m.conv_id, texte: x.texte ?? m.texte, media: v.media?.id ? v.media : null, quoi: x.quoi, oui: !!x.oui, par: r.personne(x.adulte_id)?.prenom ?? x.prenom, parMoi: x.adulte_id === moi.id, cree: x.cree }]
   })).sort((a, b) => b.id - a.id).slice(0, 50)
   return { ...base, historique, moi: { id: moi.id, prenom: moi.prenom, avatar: moi.avatar, genre: 'adulte', email: courriel(moi.id), corriger: !!r.un('SELECT 1 FROM identifiants WHERE personne_id = ? AND corriger = 1', moi.id) }, enfants: fiches, demandes, alertes, ia: !!c.env.AI, personnes: annuaire() }
 }
@@ -110,6 +112,7 @@ export const famille: Route[] = [
   ['PATCH', '/api/enfants/:id', 'adulte', (c, d) => {
     const e = monEnfant(c, d), b = d.corps
     if (b.prenom !== undefined) c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(b, 'prenom', 24, 'Le prénom'), entier(b.avatar, 0, NB_VISAGES - 1, e.avatar), e.id)
+    if (b.suite !== undefined) { if (![0, 3, 5, 10, 20].includes(Number(b.suite))) refuser(400, 'Choix inconnu.'); c.r.faire('UPDATE enfants SET suite = ? WHERE personne_id = ?', Number(b.suite), e.id); c.rafraichir(c.r.tous<{ p: string }>('SELECT DISTINCT personne_id p FROM membres WHERE conv_id IN (SELECT conv_id FROM membres WHERE personne_id = ?)', e.id).map((x) => x.p)) }
     if (b.etat === 'actif' || b.etat === 'pause') { c.r.faire('UPDATE personnes SET etat = ? WHERE id = ?', b.etat, e.id); if (b.etat === 'pause') c.r.faire('UPDATE sessions SET ouvert_jusqua = 0 WHERE personne_id = ?', e.id) }
     if (b.aide === 'ia' || AIDES.includes(b.aide as never)) c.r.faire('UPDATE enfants SET aides = ? WHERE personne_id = ?', JSON.stringify({ ...aidesDe(c, e.id), [b.aide as string]: b.valeur === true }), e.id)
     toucher(c, e.id, ...c.r.joignables(e.id))

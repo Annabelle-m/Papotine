@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { BANNIS, coordonnees, masquer } from '../src/partage/mots.ts'
+import { ALERTES, BANNIS, coordonnees, masquer, recoller, trouver } from '../src/partage/mots.ts'
 import { sansFautes } from '../src/partage/fautes.ts'
 import { coupes } from '../src/partage/coupes.ts'
 import { prochainMatin } from '../src/serveur/outils.ts'
@@ -29,4 +29,13 @@ test('le prochain matin, 7 h à Paris, même les nuits de changement d\'heure', 
 test('fautes fréquentes corrigées sans IA, phrases justes laissées telles quelles', () => {
   for (const [a, b] of [['Tu va bien ?', 'Tu vas bien ?'], ['tu a fini tes devoirs', 'tu as fini tes devoirs'], ['Tu est belle', 'Tu es belle'], ['tu ne veut pas', 'tu ne veux pas'], ["tu m'a manqué", "tu m'as manqué"], ['Sa va ma cherie ?', 'Ça va ma chérie ?'], ['je suit la', 'je suis la'], ["j'est faim", "j'ai faim"], ['ta mangé quoi', 'tu as mangé quoi'], ['a demain', 'à demain'], ['elle es gentille', 'elle est gentille'], ['jtm', "je t'aime"]]) assert.equal(sansFautes(a), b)
   for (const t of ['Tu vas bien ?', "Est-ce que tu as mangé ?", 'Il va à sa fête', 'Où es-tu ?', 'As-tu fini ?', 'Il te le fait', 'Tu les as vus ?', 'Ta mamie a sa voiture', 'Que fais-tu a priori', "Elle t'a dit quoi ?", 'On a fait un gâteau', 'Je te fais un bisou', 'Papa et toi', 'Tu me dis', "C'est ta maman", 'Il a lu ta lettre', 'Je sais que tu peux', 'Viens-tu dimanche ?', 'Peut-être que oui', 'Tu te mets là']) assert.equal(sansFautes(t), t)
+})
+test('mots déguisés et mots découpés sur plusieurs messages', () => {
+  for (const t of ['m e r d e', 'm3rde', 'M E R D E', 'c0n', 'c o n', 'd3bil3']) assert.equal(masquer(t, BANNIS), '***', t)
+  for (const t of ['a b c d e f', 'J ai 3 ans', 'il y a 5 chats', 'la mer de Bretagne', '1 2 3 4 5']) assert.equal(masquer(t, BANNIS), t)
+  assert.equal(trouver('a d r e s s e', ALERTES).length, 1)
+  const r = (l, liste, n) => { const x = recoller(l, l.length - 1, liste, n); return x && [x.mot, x.de, x.a] }
+  assert.deepEqual(r(['m', 'e', 'r', 'd', 'e'], BANNIS), ['merde', 0, 4]); assert.deepEqual(r(['ad', 'dresse'], ALERTES), ['adresse', 0, 1]); assert.deepEqual(r(['salut', 'donne ton ad', 'resse'], ALERTES), ['adresse', 1, 2]); assert.deepEqual(r(['tout', 'seul'], ALERTES), ['tout seul', 0, 1]); assert.deepEqual(r(['mer', 'de'], BANNIS), ['merde', 0, 1])
+  assert.deepEqual(r(['06 12', '34 56 78'], ALERTES, true), ['un numéro', 0, 1]); assert.deepEqual(r(['mamie@', 'gmail.com'], ALERTES, true)?.[0], 'une adresse e-mail')
+  for (const l of [['On va à la mer', 'de Bretagne'], ['bonjour', 'ça va'], ['parc', 'on mange'], ['J', "ai", 'faim'], ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']]) assert.equal(r(l, [...BANNIS, ...ALERTES], true), null, l.join('|'))
 })

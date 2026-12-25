@@ -180,3 +180,28 @@ test('historique des décisions, et le nom du parent qui a dit non', async () =>
   assert.equal((await der(lou)).refusPar, 'Maman'); assert.equal((await mamie.get(`/api/conversations/${d}/messages`)).messages.find((x) => x.id === a.id).refusPar, 'Maman')
   for (const n of [lou, mamie]) assert.equal('historique' in (await n.get('/api/etat')) && (await n.get('/api/etat')).historique.length > 0, false)
 })
+
+test('mot découpé sur plusieurs messages : masqué, ou montré et refusé en bloc', async () => {
+  const moi = (await mamie.get('/api/etat')).moi.id, d = ok(await lou.post('/api/conversations', { membres: [moi] })).id, lire = async (n) => (await n.get(`/api/conversations/${d}/messages`)).messages, ecrire = async (n, ...l) => { const r = []; for (const texte of l) r.push(ok(await n.post(`/api/conversations/${d}/messages`, { texte }))); return r }, decider = async (id, oui) => ok(await maman.post(`/api/messages/${id}/decision`, { oui })), demandes = async () => (await maman.get('/api/etat')).demandes
+  const vus = async (n, l) => { const x = await lire(n); return l.map((m) => x.find((y) => y.id === m.id)?.texte ?? null) }
+  // Banni, même si l'autre répond au milieu
+  const b = await ecrire(mamie, 'm', 'e', 'r'); await ecrire(lou, 'quoi ?'); b.push(...(await ecrire(mamie, 'd', 'e'))); assert.deepEqual(await vus(lou, b), Array(5).fill('***')); const al = (await maman.get('/api/etat')).alertes[0]; assert.equal(al.genre, 'banni'); assert.match(al.texte, /= merde/)
+  // Alerte reçue : le premier morceau disparaît aussi, une seule demande pour le tout
+  const a = await ecrire(mamie, 'ad', 'dresse'); assert.deepEqual(await vus(lou, a), [null, null]); let q = await demandes(); assert.deepEqual(q.map((x) => [x.id, x.recolle]), [[a[1].id, 'ad + dresse = adresse']]); await decider(a[0].id, true); assert.deepEqual(await vus(lou, a), ['ad', 'dresse']); assert.equal((await maman.get('/api/etat')).historique[0].texte, 'ad + dresse = adresse')
+  const n = await ecrire(mamie, '06 12', '34 56 78'); await decider(n[1].id, false); assert.deepEqual(await vus(lou, n), [null, null]); assert.equal((await demandes()).length, 0)
+  // Alerte écrite par l'enfant
+  const e = await ecrire(lou, 'se', 'cret'); assert.equal(e[1].etat, 'attente'); assert.deepEqual(await vus(mamie, e), [null, null]); q = await demandes(); assert.equal(q.length, 1); await decider(q[0].id, true); assert.deepEqual((await lire(mamie)).slice(-2).map((x) => x.texte), ['se', 'cret']); assert.equal((await demandes()).length, 0)
+  const f = await ecrire(lou, 'se', 'cret'); await decider(f[1].id, false); assert.deepEqual((await lire(lou)).slice(-2).map((x) => x.etat), ['refuse', 'refuse'])
+  // Supprimer un morceau casse le mot : l'autre est rendu
+  const s1 = await ecrire(mamie, 'pe', 'ur'); assert.deepEqual(await vus(lou, s1), [null, null]); ok(await mamie.f('DELETE', `/api/messages/${s1[1].id}`)); assert.equal((await vus(lou, s1))[0], 'pe'); assert.equal((await demandes()).length, 0)
+  // En modifiant un ancien message
+  const g = await ecrire(mamie, 'bla', 'cret'); ok(await mamie.f('PATCH', `/api/messages/${g[0].id}`, { texte: 'se' })); assert.deepEqual(await vus(lou, g), [null, null]); await decider(g[0].id, true); assert.deepEqual(await vus(lou, g), ['se', 'cret'])
+})
+
+test('messages à la suite : limite choisie par le parent, sauf avec lui', async () => {
+  const moi = (await mamie.get('/api/etat')).moi.id, mamanId = (await maman.get('/api/etat')).moi.id, d = ok(await lou.post('/api/conversations', { membres: [moi] })).id, p = ok(await lou.post('/api/conversations', { membres: [mamanId] })).id, dit = (n, c, texte = 'coucou') => n.post(`/api/conversations/${c}/messages`, { texte }), attendre = async (n, c) => (await n.get('/api/etat')).conversations.find((x) => x.id === c).attendre
+  assert.equal((await mamie.f('PATCH', `/api/enfants/${louId}`, { suite: 3 })).statut, 404); assert.equal((await maman.f('PATCH', `/api/enfants/${louId}`, { suite: 4 })).statut, 400); ok(await maman.f('PATCH', `/api/enfants/${louId}`, { suite: 3 })); assert.equal((await maman.get('/api/etat')).enfants[0].suite, 3)
+  ok(await dit(lou, d)); for (let i = 0; i < 3; i++) ok(await dit(mamie, d)); assert.equal((await dit(mamie, d)).statut, 403); assert.equal((await mamie.f('POST', `/api/conversations/${d}/media`, envoi(image()))).statut, 403); assert.ok((await attendre(mamie, d)) > Date.now())
+  for (let i = 0; i < 3; i++) ok(await dit(lou, d)); assert.equal((await dit(lou, d)).statut, 403); ok(await dit(mamie, d)); assert.equal(await attendre(lou, d), 0); ok(await dit(lou, d))
+  for (let i = 0; i < 5; i++) { ok(await dit(lou, p)); } for (let i = 0; i < 5; i++) ok(await dit(maman, p)); ok(await maman.f('PATCH', `/api/enfants/${louId}`, { suite: 0 }))
+})

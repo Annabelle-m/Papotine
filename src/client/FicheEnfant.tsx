@@ -70,6 +70,7 @@ export function FicheEnfant({ e, etat, ...c }: { e: Fiche } & P) {
       {attente && <section className="sec"><h3>À confirmer</h3><AConfirmer e={e} rafraichir={c.rafraichir} /></section>}
       <Contacts e={e} etat={etat} {...c} />
       <TempsEcran e={e} etat={etat} {...c} />
+      <section className="sec"><h3>Messages à la suite</h3><label className="f">Sans réponse, on peut en envoyer<select className="champ" value={e.suite} onChange={(x) => go(appel('PATCH', base, { suite: Number(x.target.value) }))}><option value={0}>Sans limite</option>{[3, 5, 10, 20].map((n) => <option key={n} value={n}>{n}</option>)}</select></label><p className="note mg">Ensuite, il faut attendre une réponse, ou une heure. Vaut pour {e.prenom} et pour ceux qui lui écrivent, sauf ses parents.</p></section>
       <section className="sec"><h3>Ses appareils</h3>{!e.appareils.length && <p className="note">Aucun appareil associé. {e.prenom} ne peut ouvrir sa messagerie que sur un appareil que tu as choisi.</p>}
         {e.appareils.map((a) => <div className="li nu" key={a.sid}><div><b>{a.libelle}</b><p>Utilisé : {jour(a.vu).toLowerCase()}</p></div><button className="mini non" onClick={() => go(appel('DELETE', `${base}/appareils/${a.sid}`), 'Appareil retiré.')}>Retirer</button></div>)}
         <div className="rg mg"><button className="btn" onClick={() => setF('appareil')}>Associer un appareil</button><button className="btn" onClick={() => setF('ici')}>Utiliser celui-ci</button></div></section>
