@@ -79,6 +79,7 @@ Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour 
 - **Code parent.** Seul un parent peut le changer, avec son mot de passe. Il ouvre la messagerie si l'enfant oublie ses images.
 - **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui. Une photo refusée est effacée. La position GPS est retirée par le serveur.
 - **Mots.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.
+- **Messages modifiés ou supprimés.** Chacun ne touche qu'aux siens. Un message supprimé disparaît pour tout le monde, sauf pour les parents des enfants de la discussion, qui relisent aussi les anciennes versions. L'appli le dit dans chaque discussion.
 - **Notifications.** Elles ne citent jamais un message, car elles s'affichent sur un écran verrouillé.
 - **IA.** Coupée au départ. Si un parent l'active, le texte tapé est envoyé à Cloudflare sans le nom de l'enfant.
 - **Compte.** Pas d'inscription libre. Mots de passe hachés avec un « poivre » gardé hors de la base. Session illisible par le JavaScript, refus des autres sites, aucun script extérieur.

@@ -16,7 +16,7 @@ export const poster = <T = { ok: true }>(c: string, b: unknown = {}) => appel<T>
 
 export type Moi = { role: 'visiteur'; installe: boolean } | { role: 'adulte' } | { role: 'enfant'; ouvert: boolean; pause: boolean; prenom: string; avatar: number }
 export type Media = { id: string; genre: 'photo' | 'video' }
-export type Msg = { id: number; conv: string; auteur: string; texte: string; etat: 'ok' | 'attente' | 'refuse'; cree: number; media: Media | null; nonRemis: boolean; aDecider: boolean }
+export type Msg = { id: number; conv: string; auteur: string; texte: string; etat: 'ok' | 'attente' | 'refuse'; cree: number; media: Media | null; nonRemis: boolean; aDecider: boolean; modifie: boolean; supprime: number | null; versions: { texte: string; cree: number }[] }
 export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number; membres: string[]; dedans: boolean; nonLus: number; dernier: Msg | null; peutEcrire: boolean }
 export type Aides = { lire: boolean; ecrire: boolean; proposer: boolean; corriger: boolean; ia: boolean }
 export type Contact = { id: string; prenom: string; avatar: number; genre: 'adulte' | 'enfant'; etat: 'ok' | 'attente' | 'bloque'; email?: string; parents?: string; accordAutre: boolean }

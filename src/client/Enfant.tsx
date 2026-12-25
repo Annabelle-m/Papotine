@@ -5,7 +5,7 @@ import { Icone } from './dessins.tsx'
 import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
 import type { Commun } from './Espace.tsx'
 import { Installer } from './Installer.tsx'
-import { Notifications } from './Notifications.tsx'
+import { InviteNotif, Notifications } from './Notifications.tsx'
 import { AIDES, Feuille, Interrupteur, NouvellesImages, annoncer, erreur, useLarge } from './ui.tsx'
 
 /** Le côté enfant : ses discussions, ses aides, ses images. Rien d'autre n'existe ici. */
@@ -19,7 +19,7 @@ export function Enfant({ etat, ...c }: { etat: EtatEnfant } & Commun) {
       <div className="cadre">
       {(!conv || large) && <div className="volet cote">
         <header className="hd"><h2>Coucou {etat.moi.prenom}</h2><button className="ic" onClick={() => setF('aides')} aria-label="Mes aides pour lire et écrire"><Icone n="abc" /></button><button className="ic" onClick={verrouiller} aria-label="Fermer à clé"><Icone n="cad" /></button></header>
-        <main><ListeConv e={etat} liste={etat.conversations} choisie={conv?.id} ouvrir={(id) => c.aller({ conv: id })} /><button className="btn ok plus" onClick={() => setF('nouvelle')}>Écrire à quelqu'un</button></main>
+        <main><InviteNotif enfant /><ListeConv e={etat} liste={etat.conversations} choisie={conv?.id} ouvrir={(id) => c.aller({ conv: id })} /><button className="btn ok plus" onClick={() => setF('nouvelle')}>Écrire à quelqu'un</button></main>
       </div>}
       {conv ? <div className="volet"><Conversation key={conv.id} etat={etat} conv={conv} {...c} mesAides={() => setF('aides')} /></div> : large && <div className="volet attente"><p>Choisis une discussion</p></div>}
       </div>

@@ -13,6 +13,8 @@ const TRAITS: Record<string, ReactNode> = {
   son: <><path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></>,
   abc: <><path d="M4 15L8 5l4 10M5.500 12h5M15 5v10h2.500a2.500 2.500 0 0 0 0-5H15h2a2.500 2.500 0 0 0 0-5zM3 20h7M14 20h7"/></>,
   pts: <><path d="M12 5v.1M12 12v.1M12 19v.1" strokeWidth="3.500"/></>,
+  oeil: <><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/></>,
+  oeilx: <><path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/><path d="M4 20L20 4"/></>,
   cad: <><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></>,
 }
 export const Icone = ({ n }: { n: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true">{TRAITS[n]}</svg>

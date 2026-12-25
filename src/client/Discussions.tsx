@@ -10,6 +10,7 @@ export function VisageConv({ e, c, taille }: { e: Etat; c: Conv; taille?: 'p' })
 const resume = (e: Etat, c: Conv) => {
   const m = c.dernier; if (!m) return 'Dis bonjour !'
   const qui = c.type === 'groupe' || !c.dedans ? (m.auteur === e.moi.id ? 'Moi' : quoi(e, m.auteur).prenom) + ' : ' : ''
+  if (m.supprime) return qui + 'Message supprimé'
   return qui + (m.media ? (m.media.genre === 'video' ? 'Vidéo ' : 'Photo ') + (m.etat === 'attente' ? '(en attente) ' : m.etat === 'refuse' ? '(refusée) ' : '') : '') + m.texte
 }
 export function ListeConv({ e, liste, ouvrir, choisie }: { e: Etat; liste: Conv[]; ouvrir: (id: string) => void; choisie?: string }) {

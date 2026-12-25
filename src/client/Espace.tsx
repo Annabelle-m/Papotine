@@ -4,7 +4,7 @@ import { lire, nomConv, quoi, type Etat, type EtatAdulte, type EtatEnfant } from
 import { Icone, Visage } from './dessins.tsx'
 import { Enfant } from './Enfant.tsx'
 import { Parent } from './Parent.tsx'
-import { reprendreNotif } from './notifications.ts'
+import { pastille, reprendreNotif } from './notifications.ts'
 
 export type Vue = { onglet: 'disc' | 'alertes' | 'famille' | 'mots'; conv: string | null; enfant: string | null }
 export type Commun = { signal: number; vue: Vue; aller: (v: Partial<Vue>) => void; recharger: () => void; rafraichir: () => Promise<void> }
@@ -18,7 +18,7 @@ function nouveautes(a: Etat, b: Etat, ouverte: string | null): Banniere[] {
   for (const c of b.conversations) {
     const v = a.conversations.find((x) => x.id === c.id)
     const signale = 'alertes' in a && 'alertes' in b && b.alertes.some((x) => x.conv === c.id && !x.lu && !a.alertes.some((y) => y.id === x.id)) // l'alerte suffit
-    if (c.dernier && !signale && c.id !== ouverte && c.nonLus > (v?.nonLus ?? 0)) out.push({ cle: 'm' + c.dernier.id, avatar: quoi(b, c.dernier.auteur).avatar, titre: quoi(b, c.dernier.auteur).prenom + (c.type === 'groupe' ? ', ' + nomConv(b, c) : ''), texte: c.dernier.texte || (c.dernier.media?.genre === 'video' ? 'Vidéo' : 'Photo'), vers: { onglet: 'disc', conv: c.id } })
+    if (c.dernier && !signale && c.id !== ouverte && c.nonLus > (v?.nonLus ?? 0)) out.push({ cle: 'm' + c.dernier.id, avatar: quoi(b, c.dernier.auteur).avatar, titre: quoi(b, c.dernier.auteur).prenom + (c.type === 'groupe' ? ', ' + nomConv(b, c) : ''), texte: c.dernier.texte || (!c.dernier.media ? 'Nouveau message' : c.dernier.media.genre === 'video' ? 'Vidéo' : 'Photo'), vers: { onglet: 'disc', conv: c.id } })
   }
   if ('demandes' in a && 'demandes' in b) {
     for (const d of b.demandes) if (!a.demandes.some((x) => x.id === d.id)) out.push({ cle: 'd' + d.id, avatar: quoi(b, d.auteur).avatar, titre: `${quoi(b, d.auteur).prenom} veut envoyer ${d.media?.genre === 'video' ? 'une vidéo' : 'une photo'}`, texte: 'Appuie pour autoriser ou refuser.', vers: { onglet: 'alertes', conv: null } })
@@ -53,7 +53,7 @@ export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharg
       if (fini || document.hidden || ws) return
       const w = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/direct`))
       w.onopen = () => { essais = 0; rafraichir(); setSignal((s) => s + 1) }
-      w.onmessage = (e) => { if (e.data !== 'pong') { rafraichir(); setSignal((s) => s + 1) } }
+      w.onmessage = (e) => { if (e.data === '{"t":"la"}') { if (!document.hidden) w.send('la') } else if (e.data !== 'pong') { rafraichir(); setSignal((s) => s + 1) } }
       w.onclose = (e) => { if (ws === w) ws = null; if (fini) return; if (e.code === 4001) { recharger(); return } clearTimeout(minuterie); minuterie = window.setTimeout(ouvrir, Math.min(30_000, 1000 * 2 ** essais++)) }
     }
     // Appli cachée : on coupe le direct, les notifications push prennent le relais
@@ -64,6 +64,8 @@ export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharg
     document.addEventListener('visibilitychange', visible); navigator.serviceWorker?.addEventListener('message', sw)
     return () => { fini = true; clearTimeout(minuterie); clearInterval(battement); ws?.close(); document.removeEventListener('visibilitychange', visible); navigator.serviceWorker?.removeEventListener('message', sw) }
   }, [])
+
+  useEffect(() => { if (etat) pastille(etat.conversations.reduce((n, x) => n + x.nonLus, 0), etat.conversations.filter((x) => x.nonLus).map((x) => x.id)) }, [etat])
 
   if (!etat) return <div className="seuil"><div className="carte centre"><h1>Papotine</h1><p>{err || 'Ouverture…'}</p>{err && <button className="btn ok" onClick={rafraichir}>Réessayer</button>}</div></div>
   const c: Commun = { signal, vue, aller, recharger, rafraichir }

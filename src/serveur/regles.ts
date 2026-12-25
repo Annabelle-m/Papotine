@@ -3,7 +3,7 @@ import { BANNIS, ALERTES, coordonnees, masquer, trouver } from '../partage/mots.
 
 export type Personne = { id: string; genre: 'adulte' | 'enfant'; prenom: string; avatar: number; etat: 'actif' | 'pause' }
 export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number }
-export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number }
+export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number; modifie: number | null; supprime: number | null }
 type Valeur = string | number | null | ArrayBuffer
 
 /** Toutes les règles « qui a le droit de quoi » sont ici, et nulle part ailleurs. */
@@ -67,6 +67,15 @@ export class Regles {
     if (msg.auteur === moi) return true
     if (msg.etat !== 'ok') return this.estResponsable(moi, msg.auteur)
     return !(JSON.parse(msg.exclus) as string[]).includes(moi)
+  }
+  /** Seuls les parents d'un enfant de la discussion relisent un message supprimé ou ses anciennes versions. */
+  historique(moi: string, msg: Message): boolean { return [msg.auteur, ...this.membres(msg.conv_id)].some((x) => this.estResponsable(moi, x)) }
+  versions(msg: number) { return this.tous<{ texte: string; cree: number }>('SELECT masque texte, cree FROM versions WHERE message_id = ? ORDER BY id', msg) }
+  nonLus(moi: string, conv: string, lu: number): number {
+    return this.tous<Message>("SELECT * FROM messages WHERE conv_id = ? AND id > ? AND auteur <> ? AND etat = 'ok' AND supprime IS NULL ORDER BY id DESC LIMIT 30", conv, lu, moi).filter((m) => this.visible(m, moi)).length
+  }
+  totalNonLus(moi: string): number {
+    return this.tous<{ conv_id: string; lu: number }>('SELECT conv_id, lu FROM membres WHERE personne_id = ?', moi).reduce((n, m) => n + (this.voit(moi, m.conv_id) ? this.nonLus(moi, m.conv_id, m.lu) : 0), 0)
   }
   exclusDe(auteur: string, conv: string) { return this.membres(conv).filter((m) => !this.permis(auteur, m)) }
   messages(moi: string, conv: string, avant: number, nb: number): Message[] {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { lire, quandSessionPerdue, type Moi } from './api.ts'
 import { Espace } from './Espace.tsx'
+import { pastille } from './notifications.ts'
 import { Accueil, Verrou } from './Seuil.tsx'
 import { Annonce } from './ui.tsx'
 
@@ -9,6 +10,7 @@ export function App() {
   const [moi, setMoi] = useState<Moi | null>(null), [panne, setPanne] = useState('')
   const recharger = useCallback(async () => { try { setMoi(await lire<Moi>('/moi')); setPanne('') } catch (e) { setPanne((e as Error).message) } }, [])
   useEffect(() => { quandSessionPerdue(recharger); recharger() }, [])
+  useEffect(() => { if (moi?.role === 'visiteur') pastille(0) }, [moi?.role])
   return (
     <>
       {!moi ? <div className="seuil"><div className="carte centre"><h1>Papotine</h1><p>{panne || 'Ouverture…'}</p>{panne && <button className="btn ok" onClick={recharger}>Réessayer</button>}</div></div>

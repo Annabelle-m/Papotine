@@ -3,6 +3,7 @@ import { appel, heure, jour, poster, quoi, type EtatAdulte, type Fiche } from '.
 import { Compte } from './Compte.tsx'
 import { Conversation, Decision } from './Conversation.tsx'
 import { Icone, Visage } from './dessins.tsx'
+import { InviteNotif } from './Notifications.tsx'
 import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
 import type { Commun, Vue } from './Espace.tsx'
 import { Contacts, FicheEnfant, NouvelEnfant } from './FicheEnfant.tsx'
@@ -28,6 +29,7 @@ export function Parent({ etat, ...c }: P) {
         <main key={vue.onglet}>
           {vue.onglet === 'disc' ? <>
             {parent && <div className="fil"><button aria-pressed={!toutes} onClick={() => setToutes(false)}>Les miennes</button><button aria-pressed={toutes} onClick={() => setToutes(true)}>Toutes celles des enfants</button></div>}
+            <InviteNotif />
             <ListeConv e={etat} liste={toutes ? etat.conversations.filter((x) => x.membres.some((m) => etat.enfants.some((e) => e.id === m))) : etat.conversations.filter((x) => x.dedans)} choisie={conv?.id} ouvrir={ouvrir} />
             <button className="btn ok plus" onClick={() => setF('nouvelle')}>Nouvelle discussion</button>
           </> : vue.onglet === 'alertes' ? <Alertes {...p} /> : vue.onglet === 'famille' ? <>

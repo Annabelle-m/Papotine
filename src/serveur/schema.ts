@@ -22,3 +22,12 @@ export const SCHEMA = [
   `CREATE INDEX alertes_enfant ON alertes (enfant_id, cree)`,
   `CREATE TABLE abonnements (point TEXT PRIMARY KEY, sid TEXT NOT NULL REFERENCES sessions(sid) ON DELETE CASCADE, personne_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL)`
 ]
+
+/** Ajouté après la mise en ligne : appliqué une seule fois, sur une base neuve comme sur une base déjà remplie.
+    Un message supprimé ou modifié garde son contenu d'origine, pour les parents seulement. */
+export const HISTORIQUE = [
+  `ALTER TABLE messages ADD COLUMN modifie INTEGER`,
+  `ALTER TABLE messages ADD COLUMN supprime INTEGER`,
+  `CREATE TABLE versions (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, texte TEXT NOT NULL, masque TEXT NOT NULL, cree INTEGER NOT NULL)`,
+  `CREATE INDEX versions_message ON versions (message_id)`
+]

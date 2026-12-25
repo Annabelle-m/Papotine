@@ -3,7 +3,7 @@ import { HEURE, JOUR, MIN, Refus, id, introuvable, json, maintenant, refuser, ty
 import { empreinte, jeton, lireTemoin, temoin } from './securite.ts'
 import { pousser, type Abonnement, type Notif } from './push.ts'
 import { Regles, type Personne } from './regles.ts'
-import { SCHEMA } from './schema.ts'
+import { HISTORIQUE, SCHEMA } from './schema.ts'
 import { compte } from './routes/compte.ts'
 import { famille } from './routes/famille.ts'
 import { discussions } from './routes/discussions.ts'
@@ -29,6 +29,7 @@ export const DUREE_OUVERTURE = HEURE // l'enfant est redemandé de ses images ap
 export class Coeur extends DurableObject<Env> {
   r: Regles
   private debits = new Map<string, number[]>()
+  private attentes = new Map<string, Set<(vu: boolean) => void>>()
   declare env: Env
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -36,6 +37,7 @@ export class Coeur extends DurableObject<Env> {
     this.r = new Regles(ctx.storage.sql)
     ctx.blockConcurrencyWhile(async () => {
       if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'personnes'")) ctx.storage.transactionSync(() => SCHEMA.forEach((s) => ctx.storage.sql.exec(s)))
+      if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'versions'")) ctx.storage.transactionSync(() => HISTORIQUE.forEach((s) => ctx.storage.sql.exec(s)))
       if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(maintenant() + JOUR)
     })
   }
@@ -122,16 +124,31 @@ export class Coeur extends DurableObject<Env> {
     this.ctx.acceptWebSocket(serveur, [d.moi.id, 's:' + d.session.sid])
     return new Response(null, { status: 101, webSocket: client })
   }
-  webSocketMessage(w: WebSocket, m: string | ArrayBuffer) { if (m === 'ping') w.send('pong') }
+  webSocketMessage(w: WebSocket, m: string | ArrayBuffer) {
+    if (m === 'ping') w.send('pong')
+    if (m === 'la') for (const t of this.ctx.getTags(w)) this.attentes.get(t)?.forEach((f) => f(true))
+  }
   webSocketClose(w: WebSocket) { try { w.close() } catch { /* déjà fermé */ } }
   fermerDirect(sid: string) { for (const w of this.ctx.getWebSockets('s:' + sid)) w.close(4001, 'verrouillé') }
   rafraichir(qui: Iterable<string>, conv = '') { for (const p of new Set(qui)) for (const w of this.ctx.getWebSockets(p)) try { w.send(JSON.stringify({ t: 'nouveau', conv })) } catch { /* parti */ } }
   notifier(qui: Iterable<string>, n: Notif) {
-    for (const p of new Set(qui)) {
-      if (this.ctx.getWebSockets(p).length) continue // l'appli est ouverte sous ses yeux
-      for (const a of this.r.tous<Abonnement>('SELECT point, p256dh, auth FROM abonnements WHERE personne_id = ?', p))
-        this.ctx.waitUntil(pousser(this.env, a, n).then((ok) => { if (!ok) this.r.faire('DELETE FROM abonnements WHERE point = ?', a.point) }))
-    }
+    for (const p of new Set(qui))
+      for (const a of this.r.tous<Abonnement & { sid: string }>('SELECT point, p256dh, auth, sid FROM abonnements WHERE personne_id = ?', p))
+        this.ctx.waitUntil((async () => {
+          if (await this.regarde(a.sid)) return // l'appli est ouverte sous ses yeux, sur CET appareil
+          if (!(await pousser(this.env, a, { ...n, nb: this.r.totalNonLus(p) }))) this.r.faire('DELETE FROM abonnements WHERE point = ?', a.point)
+        })())
+  }
+  /** Une connexion ouverte ne prouve rien (téléphone en veille, réseau coupé) : on demande à l'appareil s'il est là, et sans réponse on envoie la notification. */
+  private regarde(sid: string): Promise<boolean> {
+    const cle = 's:' + sid, l = this.ctx.getWebSockets(cle)
+    if (!l.length) return Promise.resolve(false)
+    return new Promise((fini) => {
+      const s = this.attentes.get(cle) ?? new Set(); this.attentes.set(cle, s)
+      const f = (vu: boolean) => { clearTimeout(t); s.delete(f); if (!s.size) this.attentes.delete(cle); fini(vu) }
+      const t = setTimeout(() => f(false), 2500); s.add(f)
+      for (const w of l) try { w.send('{"t":"la"}') } catch { /* parti */ }
+    })
   }
 
   /** Chaque jour : on jette ce qui a expiré. */

@@ -43,7 +43,13 @@ export function Formulaire({ envoyer, bouton, children, danger }: { envoyer: (f:
   const go = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); if (occupe) return; setErr(''); setOccupe(true); try { await envoyer(new FormData(e.currentTarget)) } catch (x) { setErr((x as Error).message) } finally { setOccupe(false) } }
   return <form className="f f2" onSubmit={go}>{children}{err && <p className="err" role="alert">{err}</p>}<button className={`btn pl ${danger ? 'non' : 'ok'}`} disabled={occupe}>{occupe ? 'Un instant…' : bouton}</button></form>
 }
-export const Champ = ({ nom, titre, ...p }: { nom: string; titre: string } & React.InputHTMLAttributes<HTMLInputElement>) => <label className="f">{titre}<input className="champ" name={nom} id={'ch-' + nom} type="text" autoComplete="off" required {...p} /></label>
+type PChamp = { nom: string; titre: string } & React.InputHTMLAttributes<HTMLInputElement>
+export const Champ = ({ nom, titre, ...p }: PChamp) => p.type === 'password' ? <ChampSecret nom={nom} titre={titre} {...p} /> : <label className="f">{titre}<input className="champ" name={nom} id={'ch-' + nom} type="text" autoComplete="off" required {...p} /></label>
+/** Mot de passe ou code : caché au départ, l'œil le montre. */
+function ChampSecret({ nom, titre, ...p }: PChamp) {
+  const [vu, setVu] = useState(false)
+  return <div className="f"><label htmlFor={'ch-' + nom}>{titre}</label><div className="secret"><input className="champ" name={nom} id={'ch-' + nom} autoComplete="off" required {...p} type={vu ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} /><button type="button" className="ic" aria-label={vu ? 'Masquer' : 'Afficher'} aria-pressed={vu} onClick={() => setVu(!vu)}><Icone n={vu ? 'oeilx' : 'oeil'} /></button></div></div>
+}
 export const Interrupteur = ({ titre, aide, valeur, changer, bloque }: { titre: string; aide?: string; valeur: boolean; changer: (v: boolean) => void; bloque?: boolean }) => (
   <label className="sw"><span><b>{titre}</b>{aide && <small>{aide}</small>}</span><input type="checkbox" role="switch" checked={valeur} disabled={bloque} onChange={(e) => changer(e.target.checked)} /></label>
 )

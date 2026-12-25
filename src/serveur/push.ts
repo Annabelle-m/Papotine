@@ -2,7 +2,7 @@ import { b64, deB64 } from './securite.ts'
 import type { Env } from './outils.ts'
 
 export type Abonnement = { point: string; p256dh: string; auth: string }
-export type Notif = { titre: string; texte: string; vers: string; genre: string }
+export type Notif = { titre: string; texte: string; vers: string; genre: string; nb?: number }
 const enc = new TextEncoder()
 
 /** Le serveur n'écrit qu'aux vrais services de notification, jamais à une adresse choisie par un visiteur. */
