@@ -5,7 +5,7 @@ import { Conversation, Decision } from './Conversation.tsx'
 import { Icone, Visage } from './dessins.tsx'
 import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
 import type { Commun, Vue } from './Espace.tsx'
-import { FicheEnfant, NouvelEnfant } from './FicheEnfant.tsx'
+import { Contacts, FicheEnfant, NouvelEnfant } from './FicheEnfant.tsx'
 import { invitationEnCours, oublierInvitation, phraseInvitation, type Invitation } from './Seuil.tsx'
 import { Feuille, Formulaire, annoncer, erreur, useLarge } from './ui.tsx'
 import { ALERTES, BANNIS, trouver } from '../partage/mots.ts'
@@ -32,6 +32,7 @@ export function Parent({ etat, ...c }: P) {
             <button className="btn ok plus" onClick={() => setF('nouvelle')}>Nouvelle discussion</button>
           </> : vue.onglet === 'alertes' ? <Alertes {...p} /> : vue.onglet === 'famille' ? <>
             <section className="sec"><h3>Mes enfants</h3>{etat.enfants.map((e) => <button key={e.id} className="li nu" aria-current={e.id === fiche?.id || undefined} onClick={() => c.aller({ enfant: e.id })}><Visage n={e.avatar} /><div><b>{e.prenom}</b><p>{e.etat === 'pause' ? 'Compte en pause' : 'Contacts, appareils, aides et code'}</p></div></button>)}{!parent && <p className="note">Si tu as un enfant qui sait bientôt lire, tu peux lui créer un compte et l'accompagner.</p>}</section><button className="btn ok plus" onClick={() => setF('enfant')}>Créer un compte enfant</button>
+            {!large && etat.enfants.map((e) => <Contacts key={e.id} e={e} {...p} />)}
           </> : <Mots {...p} />}
         </main>
       </div>}
