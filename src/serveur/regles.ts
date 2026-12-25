@@ -1,0 +1,127 @@
+import { id, introuvable, maintenant, refuser } from './outils.ts'
+import { BANNIS, ALERTES, coordonnees, masquer, trouver } from '../partage/mots.ts'
+
+export type Personne = { id: string; genre: 'adulte' | 'enfant'; prenom: string; avatar: number; etat: 'actif' | 'pause' }
+export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number }
+export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number }
+type Valeur = string | number | null | ArrayBuffer
+
+/** Toutes les règles « qui a le droit de quoi » sont ici, et nulle part ailleurs. */
+export class Regles {
+  constructor(private sql: SqlStorage) {}
+  tous<T>(q: string, ...p: Valeur[]): T[] { return this.sql.exec(q, ...p).toArray() as T[] }
+  un<T>(q: string, ...p: Valeur[]): T | undefined { return this.tous<T>(q, ...p)[0] }
+  faire(q: string, ...p: Valeur[]): number { return this.sql.exec(q, ...p).rowsWritten }
+
+  personne(pid: string) { return this.un<Personne>('SELECT id, genre, prenom, avatar, etat FROM personnes WHERE id = ?', pid) }
+
+  /* ---------- Parents ---------- */
+  estResponsable(adulte: string, enfant: string) { return !!this.un("SELECT 1 FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND etat = 'ok'", enfant, adulte) }
+  exigerResponsable(adulte: string, enfant: string) { if (!this.estResponsable(adulte, enfant)) introuvable() }
+  responsables(enfant: string) { return this.tous<{ adulte_id: string }>("SELECT adulte_id FROM responsables WHERE enfant_id = ? AND etat = 'ok'", enfant).map((r) => r.adulte_id) }
+  mesEnfants(adulte: string) { return this.tous<Personne>("SELECT p.id, p.genre, p.prenom, p.avatar, p.etat FROM responsables r JOIN personnes p ON p.id = r.enfant_id WHERE r.adulte_id = ? AND r.etat = 'ok' ORDER BY p.cree", adulte) }
+
+  /* ---------- Qui peut parler à qui ---------- */
+  private accepte(enfant: string, autre: string) { return this.estResponsable(autre, enfant) || !!this.un("SELECT 1 FROM contacts WHERE enfant_id = ? AND autre_id = ? AND etat = 'ok'", enfant, autre) }
+  permis(a: string, b: string): boolean {
+    if (a === b) return true
+    const x = this.personne(a), y = this.personne(b)
+    if (!x || !y || x.etat !== 'actif' || y.etat !== 'actif') return false
+    if (x.genre === 'enfant' && !this.accepte(a, b)) return false
+    if (y.genre === 'enfant' && !this.accepte(b, a)) return false
+    if (x.genre === 'enfant' || y.genre === 'enfant') return true
+    // Deux adultes : seulement s'ils entourent le même enfant
+    return this.entourage(a).some((e) => this.accepte(e, b))
+  }
+  private entourage(adulte: string) { return this.tous<{ e: string }>("SELECT enfant_id e FROM responsables WHERE adulte_id = ?1 AND etat = 'ok' UNION SELECT enfant_id FROM contacts WHERE autre_id = ?1 AND etat = 'ok'", adulte).map((r) => r.e) }
+  joignables(moi: string): string[] {
+    const c = new Set<string>()
+    for (const e of [moi, ...this.entourage(moi)]) {
+      c.add(e)
+      for (const r of this.tous<{ x: string }>("SELECT adulte_id x FROM responsables WHERE enfant_id = ?1 AND etat = 'ok' UNION SELECT autre_id FROM contacts WHERE enfant_id = ?1 AND etat = 'ok'", e)) c.add(r.x)
+    }
+    c.delete(moi)
+    return [...c].filter((x) => this.permis(moi, x))
+  }
+
+  /* ---------- Conversations ---------- */
+  membres(conv: string) { return this.tous<{ personne_id: string }>('SELECT personne_id FROM membres WHERE conv_id = ? ORDER BY rowid', conv).map((m) => m.personne_id) }
+  /** Un parent lit les conversations de son enfant ; les autres, seulement les leurs, tant que le contact est permis. */
+  voit(moi: string, conv: string): boolean {
+    const m = this.membres(conv)
+    if (m.some((x) => x !== moi && this.estResponsable(moi, x))) return true
+    return m.includes(moi) && m.some((x) => x !== moi && this.permis(moi, x))
+  }
+  exigerConv(moi: string, conv: string): Conv {
+    const c = this.un<Conv>('SELECT id, type, nom, cree FROM conversations WHERE id = ?', conv)
+    if (!c || !this.voit(moi, conv)) return introuvable()
+    return c
+  }
+  groupePossible(m: string[]) {
+    if (new Set(m).size !== m.length || m.length < 2 || m.length > 20) refuser(400, 'Choisis entre 1 et 19 personnes.')
+    for (const a of m) for (const b of m) if (a < b && !this.permis(a, b)) refuser(403, "Tout le monde n'a pas le droit de se parler dans ce groupe. Un parent doit d'abord accepter ces contacts.")
+  }
+
+  /* ---------- Messages ---------- */
+  visible(msg: Message, moi: string): boolean {
+    if (msg.auteur === moi) return true
+    if (msg.etat !== 'ok') return this.estResponsable(moi, msg.auteur)
+    return !(JSON.parse(msg.exclus) as string[]).includes(moi)
+  }
+  exclusDe(auteur: string, conv: string) { return this.membres(conv).filter((m) => !this.permis(auteur, m)) }
+  messages(moi: string, conv: string, avant: number, nb: number): Message[] {
+    const out: Message[] = []
+    let p = avant
+    while (out.length < nb) {
+      const lot = this.tous<Message>('SELECT * FROM messages WHERE conv_id = ? AND id < ? ORDER BY id DESC LIMIT 60', conv, p)
+      for (const m of lot) if (out.length < nb && this.visible(m, moi)) out.push(m)
+      if (lot.length < 60) break
+      p = lot[lot.length - 1].id
+    }
+    return out.reverse()
+  }
+
+  /* ---------- Mots surveillés ---------- */
+  liste(enfant: string, l: 'bannis' | 'alertes') { return this.tous<{ mot: string }>('SELECT mot FROM mots WHERE enfant_id = ? AND liste = ? ORDER BY rang', enfant, l).map((m) => m.mot) }
+  changerListe(enfant: string, l: 'bannis' | 'alertes', mots: string[]) {
+    this.faire('DELETE FROM mots WHERE enfant_id = ? AND liste = ?', enfant, l)
+    mots.forEach((m, i) => this.faire('INSERT INTO mots (enfant_id, liste, rang, mot) VALUES (?, ?, ?, ?)', enfant, l, i, m))
+  }
+  listesDeDepart(enfant: string) { this.changerListe(enfant, 'bannis', BANNIS); this.changerListe(enfant, 'alertes', ALERTES) }
+  enfantsDe(conv: string) { return this.membres(conv).filter((m) => this.personne(m)?.genre === 'enfant') }
+  masque(conv: string, texte: string) { return masquer(texte, [...new Set(this.enfantsDe(conv).flatMap((e) => this.liste(e, 'bannis')))]) }
+
+  /** Crée les alertes d'un message et renvoie les parents à prévenir. */
+  alerter(msg: Message, enfants: string[]): string[] {
+    const parents = new Set<string>()
+    if (!msg.texte) return []
+    for (const e of enfants) {
+      if (this.estResponsable(msg.auteur, e)) continue
+      const b = trouver(msg.texte, this.liste(e, 'bannis')), a = trouver(msg.texte, this.liste(e, 'alertes'))
+      const mots = [...new Set([...b, ...a].map((t) => t.mot).concat(coordonnees(msg.texte)))]
+      if (!mots.length) continue
+      this.creerAlerte(e, b.length ? 'banni' : 'alerte', msg.texte, mots, msg.auteur, msg.conv_id)
+      this.responsables(e).forEach((p) => parents.add(p))
+    }
+    return [...parents]
+  }
+  creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null) {
+    this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant())
+  }
+
+  /* ---------- Effacements ---------- */
+  effacerMedia(m: string | null) { if (m) { this.faire('DELETE FROM medias_blocs WHERE media_id = ?', m); this.faire('DELETE FROM medias WHERE id = ?', m) } }
+  effacerConv(conv: string) {
+    for (const m of this.tous<{ media_id: string | null }>('SELECT media_id FROM messages WHERE conv_id = ? AND media_id IS NOT NULL', conv)) this.effacerMedia(m.media_id)
+    this.faire('DELETE FROM alertes WHERE conv_id = ?', conv)
+    this.faire('DELETE FROM conversations WHERE id = ?', conv)
+  }
+  /** Efface pour de bon une personne, ses messages, ses photos et ses discussions privées. */
+  effacerPersonne(pid: string) {
+    for (const c of this.tous<{ id: string }>("SELECT c.id FROM conversations c JOIN membres m ON m.conv_id = c.id WHERE m.personne_id = ? AND c.type = 'prive'", pid)) this.effacerConv(c.id)
+    for (const m of this.tous<{ media_id: string | null }>('SELECT media_id FROM messages WHERE auteur = ? AND media_id IS NOT NULL', pid)) this.effacerMedia(m.media_id)
+    this.faire('DELETE FROM alertes WHERE auteur = ?', pid)
+    this.faire('DELETE FROM personnes WHERE id = ?', pid)
+    for (const c of this.tous<{ id: string }>('SELECT id FROM conversations WHERE (SELECT COUNT(*) FROM membres WHERE conv_id = conversations.id) < 2')) this.effacerConv(c.id)
+  }
+}

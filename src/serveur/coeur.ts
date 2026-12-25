@@ -1,0 +1,147 @@
+import { DurableObject } from 'cloudflare:workers'
+import { HEURE, JOUR, MIN, Refus, id, introuvable, json, maintenant, refuser, type Corps, type Env } from './outils.ts'
+import { empreinte, jeton, lireTemoin, temoin } from './securite.ts'
+import { pousser, type Abonnement, type Notif } from './push.ts'
+import { Regles, type Personne } from './regles.ts'
+import { SCHEMA } from './schema.ts'
+import { compte } from './routes/compte.ts'
+import { famille } from './routes/famille.ts'
+import { discussions } from './routes/discussions.ts'
+
+export type Session = { jeton: string; sid: string; genre: 'adulte' | 'appareil'; personne_id: string; vu: number; expire: number; ouvert_jusqua: number }
+export type Demande = { req: Request; corps: Corps; p: Record<string, string>; ip: string; url: URL; session: Session; moi: Personne }
+/**
+ * Qui a le droit d'appeler chaque adresse :
+ *  visiteur  tout le monde        adulte   un compte adulte connecté
+ *  appareil  l'appareil de l'enfant, même verrouillé
+ *  enfant    l'appareil de l'enfant, déverrouillé
+ *  connecte  un adulte, ou un enfant déverrouillé
+ */
+export type Acces = 'visiteur' | 'adulte' | 'appareil' | 'enfant' | 'connecte'
+export type Route = [methode: string, chemin: string, acces: Acces, f: (c: Coeur, d: Demande) => unknown]
+
+const ROUTES: Route[] = [...compte, ...famille, ...discussions]
+const TABLE = ROUTES.map(([m, chemin, acces, f]) => ({ m, acces, f, noms: [...chemin.matchAll(/:(\w+)/g)].map((x) => x[1]), re: new RegExp('^' + chemin.replace(/:\w+/g, '([\\w-]{1,64})') + '$') }))
+
+const DUREE_ADULTE = 30 * JOUR, DUREE_APPAREIL = 180 * JOUR
+export const DUREE_OUVERTURE = HEURE // l'enfant est redemandé de ses images après une heure sans activité
+
+export class Coeur extends DurableObject<Env> {
+  r: Regles
+  private debits = new Map<string, number[]>()
+  declare env: Env
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    this.r = new Regles(ctx.storage.sql)
+    ctx.blockConcurrencyWhile(async () => {
+      if (!this.r.un("SELECT 1 FROM sqlite_master WHERE name = 'personnes'")) ctx.storage.transactionSync(() => SCHEMA.forEach((s) => ctx.storage.sql.exec(s)))
+      if ((await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(maintenant() + JOUR)
+    })
+  }
+  ensemble<T>(f: () => T): T { return this.ctx.storage.transactionSync(f) }
+
+  /* ---------- Aiguillage : ce qui n'est pas dans la table est refusé ---------- */
+  async fetch(req: Request): Promise<Response> {
+    try {
+      const url = new URL(req.url)
+      const t = TABLE.map((x) => ({ x, m: x.m === req.method ? x.re.exec(url.pathname) : null })).find((y) => y.m)
+      if (!t) return introuvable()
+      const session = await this.session(req), acces = t.x.acces
+      const ouvert = session?.genre === 'appareil' && session.ouvert_jusqua > maintenant()
+      const ok = acces === 'visiteur' || (session && (acces === 'adulte' ? session.genre === 'adulte' : acces === 'appareil' ? session.genre === 'appareil' : acces === 'enfant' ? ouvert : session.genre === 'adulte' || ouvert))
+      if (!ok) refuser(session?.genre === 'appareil' ? 423 : 401, session?.genre === 'appareil' ? "L'appli est verrouillée." : "Il faut d'abord se connecter.")
+      const moi = session ? this.r.personne(session.personne_id)! : (undefined as unknown as Personne)
+      if (moi?.etat === 'pause' && (acces === 'enfant' || acces === 'connecte')) refuser(423, 'Ton compte est en pause.')
+      if (ouvert && session.ouvert_jusqua < maintenant() + DUREE_OUVERTURE - 5 * MIN) this.r.faire('UPDATE sessions SET ouvert_jusqua = ? WHERE jeton = ?', maintenant() + DUREE_OUVERTURE, session.jeton)
+      let corps: Corps = {}
+      if (req.method !== 'GET' && !/^multipart\/form-data/.test(req.headers.get('content-type') ?? '')) {
+        if (Number(req.headers.get('content-length') ?? 0) > 64_000) refuser(413, 'Trop long.')
+        const brut = await req.text()
+        if (brut.length > 64_000) refuser(413, 'Trop long.')
+        if (brut) { try { corps = JSON.parse(brut) } catch { refuser(400, 'Demande illisible.') } }
+        if (!corps || typeof corps !== 'object' || Array.isArray(corps)) refuser(400, 'Demande illisible.')
+      }
+      const p = Object.fromEntries(t.x.noms.map((n, i) => [n, t.m![i + 1]]))
+      const r = await t.x.f(this, { req, corps, p, url, ip: req.headers.get('x-ip') ?? 'local', session: session as Session, moi })
+      return r instanceof Response ? r : json(r ?? { ok: true })
+    } catch (e) {
+      if (e instanceof Refus) return json({ erreur: e.message }, e.statut)
+      if (String(e).includes('SQLITE_FULL')) return json({ erreur: "L'espace est plein : supprime d'anciennes discussions." }, 507)
+      console.error('erreur interne', (e as Error)?.name) // jamais le contenu : il pourrait citer un message
+      return json({ erreur: "Quelque chose n'a pas marché." }, 500)
+    }
+  }
+
+  /* ---------- Sessions ---------- */
+  async session(req: Request): Promise<Session | undefined> {
+    const t = lireTemoin(req)
+    if (!t || t.length > 100) return
+    const s = this.r.un<Session>('SELECT * FROM sessions WHERE jeton = ? AND expire > ?', await empreinte(t), maintenant())
+    if (s && s.vu < maintenant() - HEURE) this.r.faire('UPDATE sessions SET vu = ?, expire = ? WHERE jeton = ?', maintenant(), maintenant() + (s.genre === 'adulte' ? DUREE_ADULTE : DUREE_APPAREIL), s.jeton)
+    return s
+  }
+  async ouvrirSession(d: Demande, genre: 'adulte' | 'appareil', personne: string, corps: unknown): Promise<Response> {
+    const t = jeton(), e = await empreinte(t)
+    if (d.session) this.fermerSessions('jeton = ?', d.session.jeton) // jamais deux rôles sur le même appareil
+    const ua = d.req.headers.get('user-agent') ?? ''
+    const libelle = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Téléphone Android' : 'Tablette Android') : /Mac/.test(ua) ? 'Mac ou iPad' : /Windows/.test(ua) ? 'Ordinateur Windows' : 'Appareil'
+    const duree = genre === 'adulte' ? DUREE_ADULTE : DUREE_APPAREIL
+    this.r.faire('INSERT INTO sessions (jeton, sid, genre, personne_id, libelle, vu, expire) VALUES (?, ?, ?, ?, ?, ?, ?)', e, id(), genre, personne, libelle, maintenant(), maintenant() + duree)
+    return json(corps, 200, { 'set-cookie': temoin(t, duree / 1000 + 30 * 86400) })
+  }
+  fermerSessions(ou: string, ...p: (string | number)[]) {
+    for (const s of this.r.tous<{ sid: string }>(`SELECT sid FROM sessions WHERE ${ou}`, ...p)) for (const w of this.ctx.getWebSockets('s:' + s.sid)) w.close(4001, 'session fermée')
+    this.r.faire(`DELETE FROM sessions WHERE ${ou}`, ...p)
+  }
+
+  /* ---------- Freins contre les essais en série ----------
+     On compte l'essai AVANT de vérifier : cent demandes en même temps comptent donc pour cent. */
+  tenter(cle: string, seuil: number, attente: number): number {
+    const t = maintenant(), l = this.r.un<{ nb: number; attendre: number; maj: number }>('SELECT nb, attendre, maj FROM tentatives WHERE cle = ?', cle)
+    if (l && l.attendre > t) refuser(429, `Trop d'essais. Réessaie dans ${l.attendre - t > MIN ? Math.ceil((l.attendre - t) / MIN) + ' minutes' : Math.ceil((l.attendre - t) / 1000) + ' secondes'}.`)
+    const nb = l && l.maj > t - JOUR ? l.nb + 1 : 1
+    const attendre = nb >= seuil ? t + Math.min(attente * 2 ** (nb - seuil), 6 * HEURE) : 0
+    this.r.faire('INSERT OR REPLACE INTO tentatives (cle, nb, attendre, maj) VALUES (?, ?, ?, ?)', cle, nb, attendre, t)
+    return nb
+  }
+  reussir(...cles: string[]) { cles.forEach((c) => this.r.faire('DELETE FROM tentatives WHERE cle = ?', c)) }
+  debit(cle: string, max: number, fenetre = MIN) {
+    const t = maintenant(), l = (this.debits.get(cle) ?? []).filter((x) => x > t - fenetre)
+    if (l.length >= max) refuser(429, 'Doucement ! Attends un petit moment.')
+    l.push(t); if (this.debits.size > 5000) this.debits.clear(); this.debits.set(cle, l)
+  }
+
+  /* ---------- Temps réel et notifications ----------
+     Le direct ne transporte aucun contenu : juste « il y a du nouveau ». La page redemande ensuite,
+     et passe donc toujours par les mêmes contrôles. */
+  direct(d: Demande): Response {
+    if (d.req.headers.get('upgrade') !== 'websocket') return refuser(400, 'Connexion directe attendue.')
+    if (this.ctx.getWebSockets('s:' + d.session.sid).length > 5) this.ctx.getWebSockets('s:' + d.session.sid).slice(0, -4).forEach((w) => w.close(4000, 'trop de pages'))
+    const { 0: client, 1: serveur } = new WebSocketPair()
+    this.ctx.acceptWebSocket(serveur, [d.moi.id, 's:' + d.session.sid])
+    return new Response(null, { status: 101, webSocket: client })
+  }
+  webSocketMessage(w: WebSocket, m: string | ArrayBuffer) { if (m === 'ping') w.send('pong') }
+  webSocketClose(w: WebSocket) { try { w.close() } catch { /* déjà fermé */ } }
+  fermerDirect(sid: string) { for (const w of this.ctx.getWebSockets('s:' + sid)) w.close(4001, 'verrouillé') }
+  rafraichir(qui: Iterable<string>, conv = '') { for (const p of new Set(qui)) for (const w of this.ctx.getWebSockets(p)) try { w.send(JSON.stringify({ t: 'nouveau', conv })) } catch { /* parti */ } }
+  notifier(qui: Iterable<string>, n: Notif) {
+    for (const p of new Set(qui)) {
+      if (this.ctx.getWebSockets(p).length) continue // l'appli est ouverte sous ses yeux
+      for (const a of this.r.tous<Abonnement>('SELECT point, p256dh, auth FROM abonnements WHERE personne_id = ?', p))
+        this.ctx.waitUntil(pousser(this.env, a, n).then((ok) => { if (!ok) this.r.faire('DELETE FROM abonnements WHERE point = ?', a.point) }))
+    }
+  }
+
+  /** Chaque jour : on jette ce qui a expiré. */
+  async alarm() {
+    const t = maintenant()
+    this.fermerSessions('expire < ?', t)
+    this.r.faire('DELETE FROM invitations WHERE expire < ?', t)
+    this.r.faire('DELETE FROM associations WHERE expire < ?', t)
+    this.r.faire('DELETE FROM tentatives WHERE maj < ?', t - 2 * JOUR)
+    this.r.faire('DELETE FROM alertes WHERE cree < ?', t - 365 * JOUR)
+    await this.ctx.storage.setAlarm(t + JOUR)
+  }
+}
