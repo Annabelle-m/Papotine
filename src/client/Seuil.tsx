@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { poster, type Moi } from './api.ts'
 import { Visage } from './dessins.tsx'
+import { Installer } from './Installer.tsx'
 import { Champ, ChoixImages, ChoixVisage, Formulaire } from './ui.tsx'
 import { NB_IMAGES } from '../partage/images.ts'
 
@@ -31,7 +32,7 @@ export function Accueil({ installe, entrer }: { installe: boolean; entrer: () =>
     <div className="seuil"><div className="carte">
       <div className="bulle"><span className="mt"><span className="sy">Bon</span><span className="sy b">jour</span></span></div>
       {vue === 'choix' && <><h1>Papotine</h1><p>La messagerie de la famille, pour apprendre à lire et à écrire en se parlant.</p>{err && <p className="err" role="alert">{err}</p>}
-        <button className="btn ok pl" onClick={() => setVue('connexion')}>Je suis un adulte</button><button className="btn fort pl" onClick={() => setVue('enfant')}>C'est l'appareil d'un enfant</button></>}
+        <button className="btn ok pl" onClick={() => setVue('connexion')}>Je suis un adulte</button><button className="btn fort pl" onClick={() => setVue('enfant')}>C'est l'appareil d'un enfant</button><Installer /></>}
       {vue === 'connexion' && <><h1 className="moyen">Se connecter</h1><Formulaire bouton="Entrer" envoyer={async (f) => { await poster('/connexion', { email: s(f, 'email'), mdp: s(f, 'mdp') }); entrer() }}><Champ nom="email" titre="Adresse e-mail" type="email" autoComplete="username" /><Champ nom="mdp" titre="Mot de passe" type="password" autoComplete="current-password" /></Formulaire><button className="lienb" onClick={() => setVue('oubli')}>Mot de passe oublié</button>{jeton ? <button className="lienb" onClick={() => setVue('inscription')}>Créer un compte</button> : retour}</>}
       {vue === 'inscription' && <><h1 className="moyen">{installe ? 'Bienvenue' : 'Premier compte parent'}</h1>{inv && <p><b>{phraseInvitation(inv)}</b> Crée ton compte pour répondre.</p>}
         <Formulaire bouton="Créer mon compte" envoyer={async (f) => setSecours((await poster<{ secours: string }>('/inscription', { prenom: s(f, 'prenom'), email: s(f, 'email'), mdp: s(f, 'mdp'), avatar: Number(f.get('avatar')), ...(jeton ? { invitation: jeton } : { installation: s(f, 'installation') }) })).secours)}>
