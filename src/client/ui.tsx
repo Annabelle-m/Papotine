@@ -103,3 +103,8 @@ export const AIDES: [cle: 'lire' | 'ecrire' | 'proposer' | 'corriger', titre: st
   ['proposer', 'Proposer un mot', "Si un mot est mal écrit, une idée s'affiche. On la prend ou on la laisse."],
   ['corriger', "Corriger l'orthographe", "Avant l'envoi, le message corrigé est proposé. Rien ne change sans accord."]
 ]
+
+/** Le menu, au même endroit pour tout le monde : en bas, ou à gauche avec les mots en entier quand l'écran est très large (parents). */
+export function Menu<T extends string>({ choix, actif, nb = {}, aller }: { choix: [cle: T, nom: string, icone: string][]; actif: T; nb?: Partial<Record<T, number>>; aller: (k: T) => void }) {
+  return <nav className="nav">{choix.map(([k, n, i]) => <button key={k} aria-current={actif === k ? 'page' : undefined} onClick={() => aller(k)}><Icone n={i} />{n}{(nb[k] ?? 0) > 0 && <span className="pt">{nb[k]}</span>}</button>)}</nav>
+}

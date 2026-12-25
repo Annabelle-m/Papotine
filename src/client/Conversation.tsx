@@ -73,7 +73,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
   let j = ''
   return (
     <>
-      <header className="hd"><button className="ic retour" onClick={() => c.aller({})} aria-label="Retour"><Icone n="dos" /></button><VisageConv e={etat} c={conv} taille="p" /><h2>{nomConv(etat, conv)}<small>{conv.type === 'groupe' ? conv.membres.map((m) => (m === etat.moi.id ? 'moi' : quoi(etat, m).prenom)).join(', ') : conv.dedans ? '' : 'Tu lis en tant que parent'}</small></h2>
+      <header className="hd"><button className="ic retour" onClick={() => c.aller({})} aria-label="Retour"><Icone n="dos" /><span>Retour</span></button><VisageConv e={etat} c={conv} taille="p" /><h2>{nomConv(etat, conv)}<small>{conv.type === 'groupe' ? conv.membres.map((m) => (m === etat.moi.id ? 'moi' : quoi(etat, m).prenom)).join(', ') : conv.dedans ? '' : 'Tu lis en tant que parent'}</small></h2>
         {enfant ? <button className="ic aides" onClick={mesAides} aria-label="Mes aides pour lire et écrire"><Icone n="abc" /></button> : gerable && <button className="ic" onClick={() => setGerer(true)} aria-label="Gérer la discussion"><Icone n="pts" /></button>}</header>
       <div className={`fd${aides?.lire ? ' lire' : ''}`} ref={fil} onScroll={(e) => { const f = e.currentTarget; bas.current = f.scrollHeight - f.scrollTop - f.clientHeight < 90 }}>
         {plus ? <button className="bas" onClick={anciens}>Voir les messages d'avant</button> : <p className="inf">{enfant ? 'Tes parents peuvent lire cette discussion, même les messages supprimés.' : 'Les parents lisent les messages de leurs enfants, même modifiés ou supprimés.'}</p>}

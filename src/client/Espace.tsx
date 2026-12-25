@@ -7,7 +7,7 @@ import { Enfant } from './Enfant.tsx'
 import { Parent } from './Parent.tsx'
 import { pastille, reprendreNotif } from './notifications.ts'
 
-export type Vue = { onglet: 'disc' | 'alertes' | 'famille' | 'mots'; conv: string | null; enfant: string | null }
+export type Vue = { onglet: 'disc' | 'alertes' | 'famille' | 'mots' | 'aides' | 'profil'; conv: string | null; enfant: string | null }
 export type Commun = { signal: number; vue: Vue; aller: (v: Partial<Vue>) => void; recharger: () => void; rafraichir: () => Promise<void> }
 type Banniere = { cle: string; avatar: number; titre: string; texte: string; alerte?: boolean; vers: Partial<Vue> }
 

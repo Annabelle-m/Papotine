@@ -8,44 +8,48 @@ import { ListeConv, NouvelleDiscussion } from './Discussions.tsx'
 import type { Commun, Vue } from './Espace.tsx'
 import { Contacts, FicheEnfant, NouvelEnfant } from './FicheEnfant.tsx'
 import { invitationEnCours, oublierInvitation, phraseInvitation, type Invitation } from './Seuil.tsx'
-import { Feuille, Formulaire, annoncer, erreur, useLarge } from './ui.tsx'
+import { Feuille, Formulaire, Menu, annoncer, erreur, useLarge } from './ui.tsx'
 import { ALERTES, BANNIS, trouver } from '../partage/mots.ts'
 
 export type P = { etat: EtatAdulte } & Commun
 export function Parent({ etat, ...c }: P) {
-  const [f, setF] = useState<'' | 'nouvelle' | 'compte' | 'enfant'>(''), [toutes, setToutes] = useState(false), { vue } = c
-  const conv = etat.conversations.find((x) => x.id === vue.conv), fiche = etat.enfants.find((x) => x.id === vue.enfant), parent = etat.enfants.length > 0
+  const [f, setF] = useState<'' | 'nouvelle' | 'enfant'>(''), [toutes, setToutes] = useState(false), { vue } = c
+  const large = useLarge(), conv = etat.conversations.find((x) => x.id === vue.conv), parent = etat.enfants.length > 0
   const attente = etat.enfants.reduce((n, e) => n + e.contacts.filter((k) => k.etat === 'attente').length + (e.principal ? e.parents.filter((k) => k.etat === 'attente').length : 0), 0)
-  const nb = { disc: etat.conversations.reduce((n, x) => n + x.nonLus, 0), alertes: etat.demandes.length + etat.alertes.filter((a) => !a.lu).length + attente, famille: 0, mots: 0 }
-  const T: [Vue['onglet'], string, string][] = parent ? [['disc', 'Discussions', 'chat'], ['alertes', 'Alertes', 'bell'], ['famille', 'Famille', 'fam'], ['mots', 'Mots', 'mots']] : [['disc', 'Discussions', 'chat'], ['famille', 'Famille', 'fam']]
-  const titre = { disc: 'Discussions', alertes: 'Alertes', famille: 'Famille', mots: 'Mots surveillés' }[vue.onglet]
-  const large = useLarge(), detail = conv || fiche, gauche = !detail || large
+  const nb = { disc: etat.conversations.reduce((n, x) => n + x.nonLus, 0), alertes: etat.demandes.length + etat.alertes.filter((a) => !a.lu).length + attente, famille: 0, mots: 0, aides: 0, profil: 0 }
+  const T: [Vue['onglet'], string, string][] = parent ? [['disc', 'Discussions', 'chat'], ['alertes', 'Alertes', 'bell'], ['famille', 'Famille', 'fam'], ['mots', 'Mots', 'mots'], ['profil', 'Profil', 'moi']] : [['disc', 'Discussions', 'chat'], ['famille', 'Famille', 'fam'], ['profil', 'Profil', 'moi']]
+  const titre = { disc: 'Discussions', alertes: 'Alertes', famille: 'Famille', mots: 'Mots surveillés', aides: '', profil: 'Mon profil' }[vue.onglet]
+  // Sur grand écran, la page Famille montre tout de suite un enfant : pas de panneau vide
+  const fiche = etat.enfants.find((x) => x.id === vue.enfant) ?? (large && vue.onglet === 'famille' ? etat.enfants[0] : undefined), enPage = large && vue.onglet === 'famille' && !!fiche
+  const detail = conv || (fiche && !enPage), gauche = !detail || large
   const ouvrir = (id: string) => c.aller({ conv: id }), p = { etat, ...c }
   return (
     <>
       <div className="cadre">
-      {gauche && <div className={`volet ${detail || vue.onglet === 'disc' || vue.onglet === 'famille' ? 'cote' : 'seul'}`}>
-        <header className="hd"><h2>{titre}</h2><button className="ic" onClick={() => setF('compte')} aria-label="Mon compte"><Visage n={etat.moi.avatar} taille="p" /></button></header>
+      {gauche && <div className={`volet ${vue.onglet === 'disc' || conv ? 'cote' : 'seul'}`}>
+        <header className="hd"><h2>{titre}</h2><button className="ic" onClick={() => c.aller({ onglet: 'profil' })} aria-label="Mon profil"><Visage n={etat.moi.avatar} taille="p" /></button></header>
         <main key={vue.onglet}>
           {vue.onglet === 'disc' ? <>
             {parent && <div className="fil"><button aria-pressed={!toutes} onClick={() => setToutes(false)}>Les miennes</button><button aria-pressed={toutes} onClick={() => setToutes(true)}>Toutes celles des enfants</button></div>}
             <InviteNotif />
             <ListeConv e={etat} liste={toutes ? etat.conversations.filter((x) => x.membres.some((m) => etat.enfants.some((e) => e.id === m))) : etat.conversations.filter((x) => x.dedans)} choisie={conv?.id} ouvrir={ouvrir} />
             <button className="btn ok plus" onClick={() => setF('nouvelle')}>Nouvelle discussion</button>
-          </> : vue.onglet === 'alertes' ? <Alertes {...p} /> : vue.onglet === 'famille' ? <>
+          </> : vue.onglet === 'alertes' ? <Alertes {...p} /> : vue.onglet === 'profil' ? <Compte {...p} /> : enPage && fiche ? <>
+            <div className="enfants">{etat.enfants.map((e) => <button key={e.id} aria-pressed={e.id === fiche.id} onClick={() => c.aller({ enfant: e.id })}><Visage n={e.avatar} taille="p" />{e.prenom}</button>)}<button className="neuf" onClick={() => setF('enfant')}>Créer un compte enfant</button></div>
+            <div className="colonnes" key={fiche.id}><FicheEnfant e={fiche} {...p} /></div>
+          </> : vue.onglet === 'famille' ? <>
             <section className="sec"><h3>Mes enfants</h3>{etat.enfants.map((e) => <button key={e.id} className="li nu" aria-current={e.id === fiche?.id || undefined} onClick={() => c.aller({ enfant: e.id })}><Visage n={e.avatar} /><div><b>{e.prenom}</b><p>{e.etat === 'pause' ? 'Compte en pause' : 'Contacts, appareils, aides et code'}</p></div></button>)}{!parent && <p className="note">Si tu as un enfant qui sait bientôt lire, tu peux lui créer un compte et l'accompagner.</p>}</section><button className="btn ok plus" onClick={() => setF('enfant')}>Créer un compte enfant</button>
             {!large && etat.enfants.map((e) => <Contacts key={e.id} e={e} {...p} />)}
           </> : <Mots {...p} />}
         </main>
       </div>}
       {conv ? <div className="volet"><Conversation key={conv.id} etat={etat} conv={conv} {...c} /></div>
-        : fiche ? <div className="volet"><header className="hd"><button className="ic retour" onClick={() => c.aller({})} aria-label="Retour"><Icone n="dos" /></button><h2>{fiche.prenom}<small>Compte enfant</small></h2></header><main key={fiche.id}><FicheEnfant e={fiche} {...p} /></main></div>
-        : large && (vue.onglet === 'disc' || vue.onglet === 'famille') && <div className="volet attente"><p>{vue.onglet === 'disc' ? 'Choisis une discussion' : parent ? 'Choisis un enfant' : ''}</p></div>}
-      {(!conv || large) && <nav className="nav">{T.map(([k, n, i]) => <button key={k} aria-current={vue.onglet === k ? 'page' : undefined} onClick={() => c.aller({ onglet: k })}><Icone n={i} />{n}{nb[k] > 0 && <span className="pt">{nb[k]}</span>}</button>)}</nav>}
+        : fiche && !enPage ? <div className="volet"><header className="hd"><button className="ic retour" onClick={() => c.aller({})} aria-label="Retour"><Icone n="dos" /></button><h2>{fiche.prenom}<small>Compte enfant</small></h2></header><main key={fiche.id}><FicheEnfant e={fiche} {...p} /></main></div>
+        : large && vue.onglet === 'disc' && <div className="volet attente"><div><Icone n="chat" /><p>{etat.conversations.length ? 'Touche une discussion à gauche pour la lire' : 'Tes discussions s\'afficheront ici'}</p></div></div>}
+      {(!conv || large) && <Menu choix={T} actif={vue.onglet} nb={nb} aller={(k) => c.aller({ onglet: k })} />}
       </div>
       {f === 'nouvelle' && <NouvelleDiscussion e={etat} fermer={() => setF('')} ouvrir={async (id) => { await c.rafraichir(); setF(''); ouvrir(id) }} />}
       {f === 'enfant' && <NouvelEnfant fermer={() => setF('')} fini={async (id) => { await c.rafraichir(); setF(''); c.aller({ onglet: 'famille', enfant: id }) }} />}
-      {f === 'compte' && <Compte etat={etat} fermer={() => setF('')} {...c} />}
       <Invite {...p} />
     </>
   )

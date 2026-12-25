@@ -62,9 +62,10 @@ Tout vit dans un seul « Durable Object » Cloudflare, limité à l'Union europ�
 ## Tailles d'écran
 
 - **Téléphone** : un écran à la fois, menu en bas.
-- **Tablette, téléphone couché, ordinateur** (dès 740 px) : liste à gauche, contenu à droite, menu sur le côté, textes de l'enfant plus grands.
+- **Tablette, côté enfant** (dès 740 px) : toujours un écran à la fois. Un grand visage par personne permise, un bouton « Retour » écrit en entier, le menu en bas.
+- **Tablette et ordinateur, côté parent** (dès 740 px) : la liste et la discussion côte à côte, les autres pages en cartes. Dès 1000 px, le menu passe à gauche.
 
-Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et la fin de `src/client/style.css`.
+Le seuil est écrit à deux endroits : `useLarge` dans `src/client/ui.tsx` et dans `src/client/style.css` (« Téléphone, tablette, ordinateur »).
 
 ## La voix
 

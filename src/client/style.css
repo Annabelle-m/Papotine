@@ -84,32 +84,66 @@ mark .mt,.corr mark{line-height:2.2}
 
 /* ---------- Téléphone, tablette, ordinateur ----------
    Téléphone : un écran à la fois, menu en bas.
-   Dès 740 px (tablette, téléphone couché) : liste à gauche, contenu à droite, menu sur le côté. */
+   Enfant, dès 740 px : toujours un écran à la fois, avec de grands visages à toucher.
+   Parent, dès 740 px : liste des discussions à gauche, les autres pages en pleine largeur. Dès 1000 px, le menu passe à gauche. */
 .cadre{flex:1;display:flex;flex-direction:column;min-height:0}
 .volet{flex:1;display:flex;flex-direction:column;min-height:0}
-@media(max-width:350px){.seuil{padding:12px 8px}.carte{padding:18px 14px;border-radius:22px}.hd{padding-inline:6px;gap:6px}.cases span{width:54px;height:54px;font-size:32px}.idee .prop{font-size:19px;padding-inline:12px}.nav button{font-size:12px}}
+.retour span{display:none}.ligne-profil{display:flex;align-items:center;gap:14px;margin-bottom:12px}.ligne-profil b{font-size:20px;font-weight:900}
+@media(max-width:350px){.seuil{padding:12px 8px}.carte{padding:18px 14px;border-radius:22px}.hd{padding-inline:6px;gap:6px}.cases span{width:54px;height:54px;font-size:32px}.idee .prop{font-size:19px;padding-inline:12px}.parent .nav button{font-size:11px}}
 @media(min-width:740px){
-  .cadre{flex-direction:row}
-  .volet.cote{flex:0 0 clamp(270px,34%,400px);border-right:1px solid var(--line)}
-  .retour,.hd .aides{display:none}
-  .nav{order:-1;flex-direction:column;justify-content:flex-start;gap:6px;width:92px;border-top:0;background:var(--soft);padding-top:8px}.nav button{flex:none;min-height:68px}.nav .pt{top:7px}
-  .li[aria-current]{background:var(--soft)}.li.nu[aria-current]{border-radius:14px;padding-inline:10px}
-  .volet.attente{background:var(--wall);display:grid;place-items:center;color:var(--dim);font-weight:800;font-size:18px}
-  .volet>main>.sec{max-width:820px}
-  .volet.seul>main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}.volet.seul>main>.fil{grid-column:1/-1}.volet.seul>main>.sec+.sec{border-top:0}.volet.seul>main>.sec{padding:20px}
-  .ms{max-width:76%}.enfant .ms .tx{font-size:23px}.enfant .lire .tx{font-size:26px}.enfant .lec{font-size:26px}.enfant .cp textarea{font-size:23px}
+  .ms{max-width:76%}.enfant .ms .tx{font-size:23px}.enfant .lire .tx,.enfant .lec{font-size:26px}.enfant .cp textarea{font-size:23px}
   .ms img,.ms video{max-height:380px}
   .nts{left:auto;right:12px;width:min(400px,calc(100% - 24px))}
   .sh{align-items:center;justify-content:center;padding:16px}.sh>div{max-width:560px;border-radius:26px;max-height:100%;padding:22px}
   .carte{max-width:520px;padding:32px}
+
+  /* Parent */
+  .parent .cadre{display:grid;grid-template:minmax(0,1fr) auto/clamp(280px,38%,360px) minmax(0,1fr)}
+  .parent .volet.cote{border-right:1px solid var(--line)}.parent .volet.seul{grid-column:1/-1}.parent .nav{grid-column:1/-1;grid-row:2}
+  .parent .retour{display:none}
+  .li[aria-current]{background:var(--soft)}
+  .volet.cote .fil{padding-inline:10px;gap:6px}.volet.cote .fil button{padding:0 10px;font-size:13px;white-space:nowrap}
+  .volet.attente{background:var(--wall);display:grid;place-items:center;text-align:center;color:var(--dim);font-weight:800;font-size:18px;padding:24px}.attente svg.i{width:64px;height:64px;margin:0 auto 12px;stroke-width:1.4}
+  .volet.seul>main{background:var(--soft);padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-content:start}
+  .volet.seul .sec{background:var(--bg);border:0!important;border-radius:22px;padding:18px}.volet.seul>main>.fil,.volet.seul>main>.plus,.enfants,.colonnes{grid-column:1/-1}.volet.seul>main>.fil{padding:0}.volet.seul>main>.fil button:not([aria-pressed=true]){background:var(--bg)}.volet.seul>main>.plus{margin:0;width:auto;justify-self:start}
+  .colonnes{columns:2;column-gap:16px}.colonnes>.sec{break-inside:avoid;margin-bottom:16px}
+  .enfants{display:flex;flex-wrap:wrap;gap:10px}.enfants button{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 20px 6px 8px;border-radius:28px;background:var(--bg);font-weight:800;font-size:17px}.enfants [aria-pressed=true]{background:var(--nuit);color:#fff}.enfants .neuf{padding-left:20px;margin-left:auto;background:var(--jaune);color:#1b2250;font-size:16px}
+
+  /* Enfant */
+  .enfant .hd{min-height:76px;padding-inline:20px}.enfant .hd h2{font-size:26px}.enfant .hd .ic{width:56px;height:56px}
+  .enfant .hd .retour{display:flex;align-items:center;gap:8px;width:auto;padding:0 20px 0 12px;background:#fff;color:#1b2250;font-weight:900;font-size:19px;border-radius:28px}.enfant .retour span{display:inline}.enfant .hd .av{width:52px;height:52px}
+  .enfant .nav button{min-height:76px;font-size:17px;gap:4px}.enfant .nav svg.i{width:32px;height:32px}.enfant .nav .pt{left:calc(50% + 14px)}
+  .enfant main{background:var(--wall)}.enfant main>.sec{background:var(--bg);max-width:640px;margin:20px auto;border:0;border-radius:26px;padding:22px}
+  .enfant .fd{padding-inline:max(16px,calc(50% - 460px))}.enfant .cp,.enfant .aide,.enfant .loupe{padding-inline:max(12px,calc(50% - 460px))}
 }
-/* Téléphone couché : peu de hauteur, on resserre */
+/* Les grands visages : une personne, une carte */
+@media(min-width:740px) and (min-height:481px){
+  .gens{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,260px));justify-content:center;gap:20px;padding:28px 20px 12px}
+  .enfant .gens .li{position:relative;flex-direction:column;justify-content:flex-start;gap:10px;text-align:center;border:0;border-radius:30px;background:var(--bg);padding:24px 16px;box-shadow:0 4px 0 #0a0f2a1a}.enfant .gens .li:active{transform:translateY(3px);box-shadow:none}
+  .enfant .gens .li>div{flex:none;width:100%}.enfant .gens .av{width:128px;height:128px}.enfant .gens b{font-size:25px}.enfant .gens p{font-size:17px}
+  .gens .li .h{position:absolute;top:18px;right:calc(50% - 72px);font-size:0;color:transparent}.gens .li .pt{min-width:38px;height:38px;border-radius:19px;font-size:20px;border:3px solid var(--bg)}
+  .enfant .plus{display:flex;width:auto;margin:16px auto 28px;padding-inline:36px}
+}
+/* Parent sur grand écran : menu à gauche, avec les mots en entier */
+@media(min-width:1000px){
+  .parent .cadre{grid-template:minmax(0,1fr)/216px clamp(290px,30%,380px) minmax(0,1fr)}
+  .parent .volet{grid-row:1}.parent .volet.seul{grid-column:2/-1}
+  .parent .nav{grid-column:1;grid-row:1;flex-direction:column;justify-content:flex-start;gap:6px;border:0;border-right:1px solid var(--line);padding:14px 10px;background:var(--bg)}
+  .parent .nav button{flex:none;display:flex;align-items:center;gap:12px;min-height:54px;padding:0 14px;border-radius:16px;font-size:16px}.parent .nav button[aria-current=page]{background:var(--jaune);color:#1b2250}.parent .nav button[aria-current=page] svg{fill:none}.parent .nav .pt{position:static;margin-left:auto}
+  .volet.seul>main{padding:22px;gap:20px}
+}
+/* Téléphone couché : peu de hauteur, on resserre, et le menu passe sur le côté */
 @media(max-height:480px){
-  .hd{min-height:50px;padding-block:3px}.nts{top:calc(env(safe-area-inset-top) + 56px)}
-  .nav button{min-height:58px}.nav{gap:0;overflow:auto}
+  .hd,.enfant .hd{min-height:50px;padding-block:3px}.enfant .hd .ic,.enfant .hd .retour{height:44px}.enfant .hd .av{width:40px;height:40px}.nts{top:calc(env(safe-area-inset-top) + 56px)}
+  .nav button,.enfant .nav button{min-height:54px;font-size:13px}.enfant .nav svg.i{width:24px;height:24px}
   .aide{max-height:104px}.loupe{grid-template-columns:auto 1fr;align-items:center;padding-block:4px}.loupe .mt{font-size:28px}.enfant .lire .tx{font-size:22px;line-height:1.8}.cp{padding-block:4px}
   .seuil .carte{max-width:640px;padding:16px;gap:10px}.images{grid-template-columns:repeat(6,1fr)}.images button{aspect-ratio:auto;height:66px}.seuil .av.g{display:none}.cases span{width:48px;height:48px;font-size:28px;border-radius:14px}
 }
+@media(max-height:480px) and (min-width:560px){
+  .enfant .cadre{flex-direction:row}.enfant .nav,.parent .nav{order:-1;flex-direction:column;justify-content:flex-start;width:92px;border-top:0;border-right:1px solid var(--line);overflow:auto}.nav button,.enfant .nav button{flex:none}
+  .enfant main{background:var(--bg)}
+}
+@media(max-height:480px) and (min-width:740px) and (max-width:999px){.parent .cadre{grid-template:minmax(0,1fr)/92px clamp(250px,36%,320px) minmax(0,1fr)}.parent .nav{grid-column:1;grid-row:1}.parent .volet{grid-row:1}.parent .volet.seul{grid-column:2/-1}}
 
 /* Clavier ouvert sur une tablette couchée ou un téléphone : toute la place va au message qu'on écrit */
 .clavier .volet.cote,.clavier .nav{display:none}
@@ -117,7 +151,7 @@ mark .mt,.corr mark{line-height:2.2}
 .clavier .cp{padding:6px 8px}.clavier .enfant .cp textarea{min-height:58px;font-size:27px;line-height:36px;padding:10px 18px;border-radius:26px}.clavier .enfant .cp .go{width:56px;height:56px}
 .clavier .aide{flex:0 1 auto;min-height:0;overflow:auto;max-height:none;padding-block:4px 8px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px}.clavier .aide .lec{font-size:30px;line-height:1.6;padding-bottom:9px}
 .clavier .fd{padding-block:6px;min-height:0}.clavier .loupe{grid-template-columns:auto 1fr;align-items:center;padding-block:4px}
-@media(min-width:740px){.clavier .volet>.hd{display:none}.clavier .ms{max-width:90%}}
+@media(min-width:740px){.clavier .parent .cadre{display:flex}.clavier .volet>.hd{display:none}.clavier .ms{max-width:90%}}
 
 .etapes{margin:0;padding-left:22px;display:grid;gap:12px;line-height:1.5}.partage{display:inline-block!important;vertical-align:-5px;color:var(--s1)}
 .pied .pts{margin:-12px -12px -12px -6px;color:var(--dim)}.ms.sup{border:2px dashed var(--line);background:var(--bg);color:var(--dim)}

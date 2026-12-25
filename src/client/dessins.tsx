@@ -6,6 +6,7 @@ const TRAITS: Record<string, ReactNode> = {
   bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></>,
   fam: <><circle cx="8" cy="8" r="3.5"/><circle cx="17" cy="11" r="2.5"/><path d="M2 20c0-4 2.500-6 6-6s6 2 6 6zM15 16c4-1 7 1 7 4h-5"/></>,
   mots: <><path d="M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6zM9 12l2 2 4-4"/></>,
+  moi: <><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3-8 8-8s8 3 8 8z"/></>,
   dos: <><path d="M15 5l-7 7 7 7"/></>,
   x: <><path d="M6 6l12 12M18 6L6 18"/></>,
   img: <><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 18l5-4 3 2 4-5 5 5"/></>,
