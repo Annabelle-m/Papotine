@@ -86,3 +86,4 @@ export function direPhrase(t: string): Promise<boolean> {
   }
   return lire(e)
 }
+export function arreterVoix() { tour++; taire() }

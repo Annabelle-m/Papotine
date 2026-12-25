@@ -9,7 +9,7 @@ A private family messaging app that helps young children learn to read and write
 ### For children
 
 - **Reading help:** syllables are underlined, silent letters are greyed out, and each sound plays with a tap.
-- **Writing help:** words are split into syllables while the child types, and can be listened to.
+- **Writing help:** words are split into syllables while the child types, and can be listened to. The whole message can be played before sending.
 - **Word suggestions:** "manje" suggests "mange". The child can take it or ignore it.
 - **Optional spelling correction:** a corrected version is offered before sending, never forced.
 - **Simple sign-in:** three secret pictures, which the child can change.

@@ -5,10 +5,19 @@ import { VisageConv } from './Discussions.tsx'
 import type { Commun } from './Espace.tsx'
 import { connu, corrigerIA, corrigerLocal, motsDe, remplacer, type Idee } from './ecriture.ts'
 import { Champ, Feuille, Formulaire, Loupe, TexteSyl, annoncer, erreur } from './ui.tsx'
-import { direMot, direPhrase, preparerVoix } from './voix.ts'
+import { arreterVoix, direMot, direPhrase, preparerVoix } from './voix.ts'
 
 const Piece = ({ m, charge }: { m: Msg; charge?: () => void }) => !m.media ? null : m.etat === 'refuse' ? <p className="att">{m.media.genre === 'video' ? 'Vidéo' : 'Photo'} non envoyée : un parent a dit non.</p>
   : m.media.genre === 'video' ? <video src={`/api/medias/${m.media.id}`} controls playsInline preload="metadata" onLoadedMetadata={charge} /> : <img src={`/api/medias/${m.media.id}`} alt="Photo envoyée" onLoad={charge} />
+
+/** L'enfant écoute sa phrase avant de l'envoyer. Un deuxième appui arrête la lecture. */
+function Ecouter({ t }: { t: string }) {
+  const [joue, setJoue] = useState(false), vivant = useRef(true)
+  useEffect(() => { vivant.current = true; return () => { vivant.current = false; arreterVoix() } }, [])
+  const go = async () => { if (joue) { arreterVoix(); setJoue(false); return } setJoue(true); try { await direPhrase(t) } catch (e) { erreur(e) } if (vivant.current) setJoue(false) }
+  // onMouseDown : le clavier de la tablette reste ouvert
+  return <button type="button" className={`btn ecoute${joue ? ' joue' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={go}><Icone n={joue ? 'x' : 'son'} />{joue ? 'Arrêter' : 'Écouter'}</button>
+}
 
 export function Decision({ m, fini }: { m: Msg; fini: () => void }) {
   const [occupe, setOccupe] = useState(false)
@@ -93,7 +102,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
       </div>
       {mot && <Loupe key={mot} mot={mot} fermer={() => setMot('')} />}
       {!conv.peutEcrire ? <div className="stop">Cette discussion est en pause.{enfant && ' Parles-en avec tes parents.'}</div> : <>
-        {aides && txt.trim() && (aides.ecrire || idees.length > 0) && <div className="aide">{aides.ecrire && <div className="lec"><TexteSyl t={txt} /></div>}
+        {aides && txt.trim() && <div className="aide"><Ecouter t={txt} />{aides.ecrire && <div className="lec"><TexteSyl t={txt} /></div>}
           {idees.slice(0, 2).map((i) => <div key={i.de} className="idee"><span>Tu veux dire</span><button type="button" className="prop" onClick={() => { setTxt(remplacer(txt, i)); zone.current?.focus(); direMot(i.par).catch(() => {}) }}>{i.par}</button><button type="button" className="ic" aria-label={`Écouter ${i.par}`} onClick={() => direMot(i.par).catch(erreur)}><Icone n="son" /></button><button type="button" className="ic" aria-label="Non, garder mon mot" onClick={() => { non.current.add(i.de); setIdees(idees.filter((x) => x !== i)) }}><Icone n="x" /></button></div>)}</div>}
         {modif && <div className="modif"><b>Tu modifies ton message</b><button type="button" className="ic" aria-label="Ne pas modifier" onClick={annulerModif}><Icone n="x" /></button></div>}
         <form className="cp" onSubmit={soumettre}><button hidden={!!modif} type="button" className="ic" aria-label="Envoyer une photo ou une vidéo" onClick={() => fichier.current?.click()}><Icone n="img" /></button><input ref={fichier} type="file" accept="image/*,video/mp4,video/quicktime" hidden onChange={(e) => { choisirFichier(e.target.files?.[0]); e.target.value = '' }} />
@@ -101,7 +110,7 @@ export function Conversation({ etat, conv, mesAides, ...c }: { etat: Etat; conv:
           <button className="go" aria-label="Envoyer" disabled={occupe || !txt.trim()}><Icone n="go" /></button></form></>}
 
       {apercu && <Feuille titre={apercu.genre === 'video' ? 'Envoyer cette vidéo ?' : 'Envoyer cette photo ?'} fermer={fermerApercu}>{apercu.genre === 'video' ? <video className="media-ap" src={apercu.url} controls playsInline /> : <img className="media-ap" src={apercu.url} alt="Aperçu" />}<p className="note">{enfant ? 'Tes parents vont recevoir une demande. Elle partira quand ils diront oui.' : 'Elle part tout de suite, sans sa position GPS.'}</p><Formulaire bouton={enfant ? 'Demander à mes parents' : 'Envoyer'} envoyer={envoyerFichier} /></Feuille>}
-      {relire && <Feuille titre="On relit ensemble ?" fermer={() => setRelire(null)}><p className="note">Tu as écrit</p><p className="lec avant">{relire.avant}</p><p className="note">Avec la bonne orthographe</p><p className="lec corr"><TexteSyl t={relire.apres} change={new Set(motsDe(relire.avant))} /></p><button className="btn ok pl" onClick={() => envoyer(relire.apres)}>Envoyer avec les corrections</button><button className="btn pl" onClick={() => envoyer(relire.avant)}>Garder mes mots</button></Feuille>}
+      {relire && <Feuille titre="On relit ensemble ?" fermer={() => setRelire(null)}><p className="note">Tu as écrit</p><p className="lec avant">{relire.avant}</p><Ecouter t={relire.avant} /><p className="note">Avec la bonne orthographe</p><p className="lec corr"><TexteSyl t={relire.apres} change={new Set(motsDe(relire.avant))} /></p><Ecouter t={relire.apres} /><button className="btn ok pl" onClick={() => envoyer(relire.apres)}>Envoyer avec les corrections</button><button className="btn pl" onClick={() => envoyer(relire.avant)}>Garder mes mots</button></Feuille>}
       {choix && (sur ? <Feuille titre="Supprimer ce message ?" fermer={() => setChoix(null)}><p>{enfant ? "Il sera effacé pour tout le monde. Tes parents pourront encore le lire." : conv.membres.some((x) => quoi(etat, x).genre === 'enfant') ? "Il disparaîtra pour tout le monde. Seuls les parents des enfants de la discussion pourront encore le lire." : 'Il disparaîtra pour tout le monde.'}</p><Formulaire danger bouton="Supprimer" envoyer={() => supprimer(choix)} /></Feuille>
         : <Feuille titre="Ton message" fermer={() => setChoix(null)}>{choix.texte && <p className="lec avant">{choix.texte}</p>}{choix.texte && choix.etat === 'ok' && conv.peutEcrire && <button className="btn pl" onClick={() => modifier(choix)}>Modifier</button>}<button className="btn non pl" onClick={() => setSur(true)}>Supprimer</button></Feuille>)}
       {gerer && <Gerer etat={etat as EtatAdulte} conv={conv} fermer={() => setGerer(false)} {...c} />}

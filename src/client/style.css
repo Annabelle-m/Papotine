@@ -159,3 +159,4 @@ mark .mt,.corr mark{line-height:2.2}
 .modif{display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 14px;background:var(--soft);flex:none}
 .secret{position:relative}.secret .champ{padding-right:52px}.secret .ic{position:absolute;right:2px;top:2px;color:var(--dim)}
 label.sw.grand{padding:12px 0}.sw.grand b{font-size:20px;display:block}.sw.grand .ex{font:400 20px/1.8 Andika,sans-serif;color:var(--dim);pointer-events:none}
+.ecoute{justify-self:start;background:var(--bg);color:var(--s1);font-size:17px;border:2px solid var(--line)}.sh .ecoute{background:var(--soft)}.ecoute.joue{background:var(--jaune);color:#1b2250}
