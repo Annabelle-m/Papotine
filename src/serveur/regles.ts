@@ -4,6 +4,7 @@ import { BANNIS, ALERTES, coordonnees, masquer, trouver } from '../partage/mots.
 export type Personne = { id: string; genre: 'adulte' | 'enfant'; prenom: string; avatar: number; etat: 'actif' | 'pause' }
 export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number }
 export type Message = { id: number; conv_id: string; auteur: string; texte: string; masque: string; media_id: string | null; etat: 'ok' | 'attente' | 'refuse'; exclus: string; cree: number; modifie: number | null; supprime: number | null }
+export type Ecran = { limite: number; pause: number; utilise: number; dernier: number; jusqua: number; averti: number }
 type Valeur = string | number | null | ArrayBuffer
 
 /** Toutes les règles « qui a le droit de quoi » sont ici, et nulle part ailleurs. */
@@ -130,6 +131,11 @@ export class Regles {
   creerAlerte(enfant: string, genre: string, texte: string, mots: string[] = [], auteur: string | null = null, conv: string | null = null) {
     this.faire('INSERT INTO alertes (id, enfant_id, genre, auteur, conv_id, texte, mots, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id(), enfant, genre, auteur, conv, texte, JSON.stringify(mots), maintenant())
   }
+
+  /* ---------- Temps d'écran ---------- */
+  ecran(enfant: string) { return this.un<Ecran>('SELECT limite, pause, utilise, dernier, jusqua, averti FROM ecran WHERE enfant_id = ?', enfant) }
+  /** Fin de la pause en cours, ou 0. */
+  enPause(enfant: string): number { const l = this.ecran(enfant); return l && l.limite && l.jusqua > maintenant() ? l.jusqua : 0 }
 
   /* ---------- Effacements ---------- */
   /** Un adulte supprime une discussion de SON compte. Entre adultes, quand tout le monde l'a fait, elle est effacée pour de bon. */

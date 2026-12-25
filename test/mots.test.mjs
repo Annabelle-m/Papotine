@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BANNIS, coordonnees, masquer } from '../src/partage/mots.ts'
 import { coupes } from '../src/partage/coupes.ts'
+import { prochainMatin } from '../src/serveur/outils.ts'
 import Lecture from '../src/partage/lecture.js'
 test('mots bannis : variantes attrapées, mots innocents laissés', () => {
   for (const t of ['Idiot', 'idiots', 'IDIIIOT', 'i.d.i.o.t', 'débiles', 'debile', 'ta   gueule']) assert.equal(masquer(t, BANNIS), '***', t)
@@ -20,4 +21,7 @@ test('la syllabe prononcée : le creux de volume entre deux syllabes est retrouv
   const f = 22050, son = new Float32Array(f * 0.8) // 0,1 s de silence, une syllabe de 0,25 s, un creux, une syllabe de 0,35 s
   for (let i = 0; i < son.length; i++) { const t = i / f; if ((t > 0.1 && t < 0.35) || (t > 0.38 && t < 0.73)) son[i] = Math.sin(i / 8) }
   const [a, b] = coupes(son, f, ['b.a', 't.o']); assert.equal(a, 0); assert.ok(Math.abs(b - 0.365) < 0.03, String(b)); assert.deepEqual(coupes(son, f, ['m.a.t']), [0])
+})
+test('le prochain matin, 7 h à Paris, même les nuits de changement d\'heure', () => {
+  for (const [a, b] of [['2026-12-25T19:00Z', '2026-12-26T06:00Z'], ['2026-07-10T01:00Z', '2026-07-10T05:00Z'], ['2027-03-27T20:00Z', '2027-03-28T05:00Z'], ['2026-10-24T20:00Z', '2026-10-25T06:00Z'], ['2026-12-31T22:30Z', '2027-01-01T06:00Z']]) assert.equal(new Date(prochainMatin(Date.parse(a))).toISOString(), new Date(b).toISOString(), a)
 })

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { IMAGES, NB_IMAGES } from '../partage/images.ts'
+import { IMAGES, NB_IMAGES, NB_VISAGES } from '../partage/images.ts'
 import Lecture, { type Syllabe } from '../partage/lecture.js'
 import { ErreurApi } from './api.ts'
-import { Icone, NB_VISAGES, Visage } from './dessins.tsx'
+import { Icone, Visage } from './dessins.tsx'
+import { useSombre } from './theme.ts'
 import { direMot, direSyllabe, positionVoix, suivreVoix } from './voix.ts'
 
 /** Écran assez large pour deux volets côte à côte (tablette, ordinateur). Même largeur que dans style.css. */
@@ -53,8 +54,9 @@ function ChampSecret({ nom, titre, ...p }: PChamp) {
 export const Interrupteur = ({ titre, aide, valeur, changer, bloque }: { titre: string; aide?: string; valeur: boolean; changer: (v: boolean) => void; bloque?: boolean }) => (
   <label className="sw"><span><b>{titre}</b>{aide && <small>{aide}</small>}</span><input type="checkbox" role="switch" checked={valeur} disabled={bloque} onChange={(e) => changer(e.target.checked)} /></label>
 )
+export function ModeSombre() { const [v, set] = useSombre(); return <Interrupteur titre="Mode sombre" valeur={v} changer={set} /> }
 export const ChoixVisage = ({ valeur = 0 }: { valeur?: number }) => (
-  <fieldset className="sansbord"><legend className="f">Visage</legend><div className="avs">{Array.from({ length: NB_VISAGES }, (_, i) => <label key={i} aria-label={`Visage ${i + 1}`}><input type="radio" name="avatar" value={i} defaultChecked={i === valeur} /><Visage n={i} /></label>)}</div></fieldset>
+  <fieldset className="sansbord"><legend className="f">Visage</legend><div className="avs visages">{Array.from({ length: NB_VISAGES }, (_, i) => <label key={i} aria-label={`Visage ${i + 1}`}><input type="radio" name="avatar" value={i} defaultChecked={i === valeur} /><Visage n={i} /></label>)}</div></fieldset>
 )
 
 /* ---------- Les 3 images secrètes ---------- */

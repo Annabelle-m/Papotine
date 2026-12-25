@@ -41,5 +41,7 @@ export const ACCORDS = [
   `ALTER TABLE identifiants ADD COLUMN corriger INTEGER NOT NULL DEFAULT 1`,
   // Discussion supprimée par un adulte, pour lui seul : ce qui précède `efface` ne s'affiche plus chez lui
   `ALTER TABLE membres ADD COLUMN efface INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE membres ADD COLUMN cachee INTEGER NOT NULL DEFAULT 0`
+  `ALTER TABLE membres ADD COLUMN cachee INTEGER NOT NULL DEFAULT 0`,
+  // Temps d'écran. limite et pause en minutes (pause 0 : jusqu'au lendemain matin), le reste en millisecondes
+  `CREATE TABLE ecran (enfant_id TEXT PRIMARY KEY REFERENCES personnes(id) ON DELETE CASCADE, limite INTEGER NOT NULL DEFAULT 0, pause INTEGER NOT NULL DEFAULT 0, utilise INTEGER NOT NULL DEFAULT 0, dernier INTEGER NOT NULL DEFAULT 0, jusqua INTEGER NOT NULL DEFAULT 0, averti INTEGER NOT NULL DEFAULT 0)`
 ]

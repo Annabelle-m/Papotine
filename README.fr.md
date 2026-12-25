@@ -81,6 +81,7 @@ Voix issue de la base SIWIS (Université d'Édimbourg), licence CC BY 4.0. Pour 
 
 - **Contacts.** L'enfant n'a aucune route pour ajouter ou accepter quelqu'un. Un parent envoie un lien (une seule utilisation, 2 jours), puis confirme la personne. Entre deux enfants, les deux familles doivent accepter. Une personne bloquée est coupée tout de suite, groupes compris.
 - **Entrée.** Les 3 images ne marchent que sur un appareil associé par un parent, retirable à distance. Après 5 erreurs il faut attendre, de plus en plus longtemps, et les parents sont prévenus. L'appli se referme après 30 minutes sans activité, chez les parents aussi (`src/partage/session.ts`). Les notifications continuent, sans citer de message.
+- **Temps d'écran.** Compté par le serveur, seulement quand l'appli est ouverte sous les yeux de l'enfant. À la fin, un message dit l'heure de reprise, et l'appareil ne sonne pas pendant la pause. Un parent peut donner 15 minutes de plus.
 - **Code parent.** Seul un parent peut le changer, avec son mot de passe. Il ouvre la messagerie si l'enfant oublie ses images.
 - **Photos et vidéos.** Invisibles pour le destinataire tant qu'un parent n'a pas dit oui, que l'enfant l'envoie ou la reçoive. Entre deux familles, chaque parent décide pour son enfant. La photo d'un parent à son propre enfant arrive directement. Une photo refusée est effacée. La position GPS est retirée par le serveur.
 - **Mots.** Masqués par le serveur : le vrai mot n'arrive jamais sur l'appareil de l'enfant. Numéros, adresses e-mail et liens sont toujours signalés.

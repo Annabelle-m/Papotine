@@ -16,6 +16,14 @@ export const json = (corps: unknown, statut = 200, entetes: Record<string, strin
   new Response(JSON.stringify(corps), { status: statut, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...entetes } })
 
 export const maintenant = () => Date.now()
+const PARIS = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+const aParis = (t: number) => { const p = Object.fromEntries(PARIS.formatToParts(t).map((x) => [x.type, Number(x.value)])); return { cle: `${p.year}-${p.month}-${p.day}`, heure: p.hour, utc: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second), minuit: Date.UTC(p.year, p.month - 1, p.day) } }
+export const jourParis = (t: number) => aParis(t).cle
+/** Le prochain matin, 7 h à Paris, changement d'heure compris. */
+export function prochainMatin(t: number): number {
+  const p = aParis(t), vise = p.minuit + (p.heure < 7 ? 7 : 31) * 3600_000
+  return vise - (aParis(vise - 3600_000).utc - (vise - 3600_000))
+}
 export const MIN = 60_000, HEURE = 60 * MIN, JOUR = 24 * HEURE
 
 /* Lecture prudente de ce qu'envoie le navigateur */

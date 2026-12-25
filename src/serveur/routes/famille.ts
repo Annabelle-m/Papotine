@@ -1,4 +1,5 @@
-import { JOUR, MIN, entier, id, introuvable, maintenant, refuser, texte } from '../outils.ts'
+import { NB_VISAGES } from '../../partage/images.ts'
+import { JOUR, MIN, entier, id, introuvable, jourParis, maintenant, refuser, texte } from '../outils.ts'
 import { codeLisible, empreinte, hacher, jeton } from '../securite.ts'
 import { VALIDITE_INVITATION, confirmerMdp, lireImages } from './compte.ts'
 import type { Coeur, Demande, Route } from '../coeur.ts'
@@ -69,6 +70,7 @@ function etat(c: Coeur, d: Demande) {
     principal: !!r.un('SELECT 1 FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND principal = 1', e.id, moi.id),
     contacts: r.tous<{ autre_id: string; etat: string }>('SELECT autre_id, etat FROM contacts WHERE enfant_id = ?', e.id).map((k) => { const p = r.personne(k.autre_id)!; return { id: p.id, prenom: p.prenom, avatar: p.avatar, genre: p.genre, etat: k.etat, email: courriel(p.id), parents: p.genre === 'enfant' ? r.responsables(p.id).map((x) => r.personne(x)!.prenom).join(', ') : undefined, accordAutre: p.genre === 'adulte' || !!r.un("SELECT 1 FROM contacts WHERE enfant_id = ? AND autre_id = ? AND etat = 'ok'", p.id, e.id) } }),
     parents: r.tous<{ adulte_id: string; principal: number; etat: string }>('SELECT adulte_id, principal, etat FROM responsables WHERE enfant_id = ?', e.id).map((k) => { const p = r.personne(k.adulte_id)!; return { id: p.id, prenom: p.prenom, avatar: p.avatar, etat: k.etat, principal: !!k.principal, email: courriel(p.id) } }),
+    ecran: (() => { const l = r.ecran(e.id); return { limite: l?.limite ?? 0, pause: l?.pause ?? 60, utilise: l && !(l.jusqua && l.jusqua <= maintenant()) && jourParis(l.dernier) === jourParis(maintenant()) ? Math.max(0, Math.floor(l.utilise / MIN)) : 0, jusqua: r.enPause(e.id) } })(),
     appareils: r.tous<{ sid: string; libelle: string; vu: number }>("SELECT sid, libelle, vu FROM sessions WHERE personne_id = ? AND genre = 'appareil' ORDER BY vu DESC", e.id),
     mots: { bannis: r.liste(e.id, 'bannis'), alertes: r.liste(e.id, 'alertes') }
   }))
@@ -89,7 +91,7 @@ export const famille: Route[] = [
     const prenom = texte(d.corps, 'prenom', 24, 'Le prénom'), h1 = await hacher(c.env.POIVRE, lireImages(d.corps.images), 2), h2 = await hacher(c.env.POIVRE, codeParent(d.corps.code)), e = id()
     if (c.r.mesEnfants(d.moi.id).length >= 10) refuser(400, 'Tu as déjà 10 comptes enfant.')
     c.ensemble(() => {
-      c.r.faire("INSERT INTO personnes (id, genre, prenom, avatar, cree) VALUES (?, 'enfant', ?, ?, ?)", e, prenom, entier(d.corps.avatar, 0, 7, 1), maintenant())
+      c.r.faire("INSERT INTO personnes (id, genre, prenom, avatar, cree) VALUES (?, 'enfant', ?, ?, ?)", e, prenom, entier(d.corps.avatar, 0, NB_VISAGES - 1, 1), maintenant())
       c.r.faire('INSERT INTO enfants (personne_id, images, code_parent, aides) VALUES (?, ?, ?, ?)', e, h1, h2, JSON.stringify(DEPART))
       c.r.faire("INSERT INTO responsables (enfant_id, adulte_id, principal, etat) VALUES (?, ?, 1, 'ok')", e, d.moi.id)
       c.r.listesDeDepart(e)
@@ -99,7 +101,7 @@ export const famille: Route[] = [
   }],
   ['PATCH', '/api/enfants/:id', 'adulte', (c, d) => {
     const e = monEnfant(c, d), b = d.corps
-    if (b.prenom !== undefined) c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(b, 'prenom', 24, 'Le prénom'), entier(b.avatar, 0, 7, e.avatar), e.id)
+    if (b.prenom !== undefined) c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(b, 'prenom', 24, 'Le prénom'), entier(b.avatar, 0, NB_VISAGES - 1, e.avatar), e.id)
     if (b.etat === 'actif' || b.etat === 'pause') { c.r.faire('UPDATE personnes SET etat = ? WHERE id = ?', b.etat, e.id); if (b.etat === 'pause') c.r.faire('UPDATE sessions SET ouvert_jusqua = 0 WHERE personne_id = ?', e.id) }
     if (b.aide === 'ia' || AIDES.includes(b.aide as never)) c.r.faire('UPDATE enfants SET aides = ? WHERE personne_id = ?', JSON.stringify({ ...aidesDe(c, e.id), [b.aide as string]: b.valeur === true }), e.id)
     toucher(c, e.id, ...c.r.joignables(e.id))
@@ -129,6 +131,20 @@ export const famille: Route[] = [
   ['POST', '/api/enfants/:id/appareil/ici', 'adulte', (c, d) => c.ouvrirSession(d, 'appareil', monEnfant(c, d).id, { ok: true })],
   ['DELETE', '/api/enfants/:id/appareils/:sid', 'adulte', (c, d) => { const e = monEnfant(c, d); c.fermerSessions("sid = ? AND personne_id = ? AND genre = 'appareil'", d.p.sid, e.id); toucher(c, e.id) }],
 
+  /* Temps d'écran : le parent choisit la durée, puis la pause */
+  ['PUT', '/api/enfants/:id/ecran', 'adulte', (c, d) => {
+    const e = monEnfant(c, d), limite = Number(d.corps.limite), pause = Number(d.corps.pause)
+    if (![0, 15, 30, 45, 60, 90, 120].includes(limite) || ![0, 30, 60, 120, 180].includes(pause)) refuser(400, 'Choix inconnu.')
+    c.r.faire('INSERT INTO ecran (enfant_id, limite, pause) VALUES (?1, ?2, ?3) ON CONFLICT (enfant_id) DO UPDATE SET limite = ?2, pause = ?3, averti = 0, jusqua = CASE WHEN ?2 = 0 THEN 0 ELSE jusqua END', e.id, limite, pause); toucher(c, e.id)
+  }],
+  // Un quart d'heure de plus : arrête la pause s'il y en a une
+  ['POST', '/api/enfants/:id/ecran/plus', 'adulte', (c, d) => {
+    const e = monEnfant(c, d), l = c.r.ecran(e.id)
+    if (!l?.limite) return refuser(400, "Il n'y a pas de limite.")
+    const base = l.jusqua > maintenant() ? l.limite * MIN : l.utilise
+    c.r.faire('UPDATE ecran SET utilise = ?, jusqua = 0, averti = 0, dernier = ? WHERE enfant_id = ?', base - 15 * MIN, maintenant(), e.id); toucher(c, e.id)
+  }],
+
   /* Contacts : un enfant n'a aucune route pour en ajouter ou en accepter */
   ['POST', '/api/enfants/:id/invitations', 'adulte', async (c, d) => {
     const e = monEnfant(c, d), type = d.corps.type
@@ -154,9 +170,19 @@ export const famille: Route[] = [
     toucher(c, e.id, x, ...touches)
   }],
   ['POST', '/api/enfants/:id/parents/:adulte', 'adulte', (c, d) => {
-    const e = monEnfant(c, d); estPrincipal(c, d)
+    // Proche ou parent : tout parent de l'enfant peut en décider, jamais un proche ni un enfant. Le parent principal, lui, ne change pas.
+    const e = monEnfant(c, d); if (d.corps.etat !== 'parent' && d.corps.etat !== 'proche') estPrincipal(c, d)
     if (d.p.adulte === d.moi.id) refuser(400, 'Tu ne peux pas te retirer toi-même.')
-    if (d.corps.etat === 'ok') c.r.faire("UPDATE responsables SET etat = 'ok' WHERE enfant_id = ? AND adulte_id = ?", e.id, d.p.adulte)
+    const x = d.p.adulte, prenom = e.prenom
+    // Changer le statut d'un adulte déjà accepté : proche -> parent, ou parent -> proche
+    if (d.corps.etat === 'parent') {
+      if (c.r.personne(x)?.genre !== 'adulte' || !c.r.un("SELECT 1 FROM contacts WHERE enfant_id = ? AND autre_id = ? AND etat = 'ok'", e.id, x)) introuvable()
+      c.ensemble(() => { c.r.faire("INSERT OR REPLACE INTO responsables (enfant_id, adulte_id, principal, etat) VALUES (?, ?, 0, 'ok')", e.id, x); c.r.faire('DELETE FROM contacts WHERE enfant_id = ? AND autre_id = ?', e.id, x) })
+      c.notifier([x], { titre: 'Nouveau statut', texte: `Tu es maintenant parent sur le compte de ${prenom}.`, vers: '#famille', genre: 'alerte' })
+    } else if (d.corps.etat === 'proche') {
+      if (!c.r.estResponsable(x, e.id) || c.r.un('SELECT 1 FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND principal = 1', e.id, x)) introuvable()
+      c.ensemble(() => { c.r.faire('DELETE FROM responsables WHERE enfant_id = ? AND adulte_id = ?', e.id, x); c.r.faire("INSERT OR REPLACE INTO contacts (enfant_id, autre_id, etat) VALUES (?, ?, 'ok')", e.id, x) })
+    } else if (d.corps.etat === 'ok') c.r.faire("UPDATE responsables SET etat = 'ok' WHERE enfant_id = ? AND adulte_id = ?", e.id, x)
     else c.r.faire('DELETE FROM responsables WHERE enfant_id = ? AND adulte_id = ? AND principal = 0', e.id, d.p.adulte)
     toucher(c, e.id, d.p.adulte)
   }],

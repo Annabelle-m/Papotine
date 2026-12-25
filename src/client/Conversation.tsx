@@ -11,7 +11,7 @@ const Piece = ({ m, charge }: { m: Msg; charge?: () => void }) => !m.media ? nul
   : m.media.genre === 'video' ? <video src={`/api/medias/${m.media.id}`} controls playsInline preload="metadata" onLoadedMetadata={charge} /> : <img src={`/api/medias/${m.media.id}`} alt="Photo envoyée" onLoad={charge} />
 
 /** L'enfant écoute sa phrase avant de l'envoyer. Un deuxième appui arrête la lecture. */
-function Ecouter({ t, cle, change }: { t: string; cle: string; change?: (joue: boolean) => void }) {
+export function Ecouter({ t, cle, change }: { t: string; cle: string; change?: (joue: boolean) => void }) {
   const [joue, setJoue] = useState(false), vivant = useRef(true)
   useEffect(() => { change?.(joue) }, [joue])
   useEffect(() => { if (joue) arreterVoix() }, [t]) // la phrase a changé pendant la lecture

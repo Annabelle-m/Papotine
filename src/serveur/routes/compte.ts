@@ -1,7 +1,7 @@
 import { HEURE, MIN, entier, introuvable, json, maintenant, id, refuser, texte } from '../outils.ts'
 import { codeLisible, egalTexte, empreinte, hacher, temoin, verifier, verifierForce } from '../securite.ts'
 import { type Coeur, type Demande, type Route } from '../coeur.ts'
-import { IMAGES, NB_IMAGES } from '../../partage/images.ts'
+import { IMAGES, NB_IMAGES, NB_VISAGES } from '../../partage/images.ts'
 import { pointValide } from '../push.ts'
 
 const email = (d: Demande) => { const e = texte(d.corps, 'email', 200, "L'adresse e-mail").toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : refuser(400, "Cette adresse e-mail n'est pas valable.") }
@@ -33,7 +33,7 @@ export const compte: Route[] = [
     if (!d.session) return { role: 'visiteur', installe: !!c.r.un('SELECT 1 FROM identifiants') }
     const ouvert = d.session.ouvert_jusqua > maintenant()
     if (d.session.genre === 'adulte') return { role: 'adulte', ouvert, prenom: d.moi.prenom, avatar: d.moi.avatar }
-    return { role: 'enfant', ouvert: ouvert && d.moi.etat === 'actif', pause: d.moi.etat === 'pause', prenom: c.r.pseudo(d.moi), avatar: d.moi.avatar }
+    return { role: 'enfant', ouvert: ouvert && d.moi.etat === 'actif' && !c.r.enPause(d.moi.id), reste: Math.max(0, c.r.enPause(d.moi.id) - maintenant()), pause: d.moi.etat === 'pause', prenom: c.r.pseudo(d.moi), avatar: d.moi.avatar }
   }],
 
   // Pas d'inscription libre : il faut le code d'installation (premier compte) ou l'invitation d'un parent
@@ -47,7 +47,7 @@ export const compte: Route[] = [
     if (!d.corps.invitation && c.r.un('SELECT 1 FROM identifiants')) refuser(403, 'Un compte vient déjà d\'être créé.')
     if (c.r.un('SELECT 1 FROM identifiants WHERE email = ?', mail)) refuser(409, 'Un compte existe déjà avec cette adresse. Connecte-toi.')
     c.ensemble(() => {
-      c.r.faire("INSERT INTO personnes (id, genre, prenom, avatar, cree) VALUES (?, 'adulte', ?, ?, ?)", pid, prenom, entier(d.corps.avatar, 0, 7, 0), maintenant())
+      c.r.faire("INSERT INTO personnes (id, genre, prenom, avatar, cree) VALUES (?, 'adulte', ?, ?, ?)", pid, prenom, entier(d.corps.avatar, 0, NB_VISAGES - 1, 0), maintenant())
       c.r.faire('INSERT INTO identifiants (personne_id, email, mdp, secours) VALUES (?, ?, ?, ?)', pid, mail, h1, h2)
     })
     c.reussir('ins:' + d.ip)
@@ -80,7 +80,7 @@ export const compte: Route[] = [
   // Oublier le compte sur cet appareil : là, plus de notifications
   ['POST', '/api/deconnexion', 'compte', (c, d) => { c.fermerSessions('jeton = ?', d.session.jeton); return json({ ok: true }, 200, { 'set-cookie': temoin('', 0) }) }],
   ['POST', '/api/deconnexion-partout', 'adulte', (c, d) => { c.fermerSessions("personne_id = ? AND genre = 'adulte' AND jeton <> ?", d.moi.id, d.session.jeton) }],
-  ['PATCH', '/api/profil', 'adulte', (c, d) => { c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(d.corps, 'prenom', 24, 'Le prénom'), entier(d.corps.avatar, 0, 7, d.moi.avatar), d.moi.id) }],
+  ['PATCH', '/api/profil', 'adulte', (c, d) => { c.r.faire('UPDATE personnes SET prenom = ?, avatar = ? WHERE id = ?', texte(d.corps, 'prenom', 24, 'Le prénom'), entier(d.corps.avatar, 0, NB_VISAGES - 1, d.moi.avatar), d.moi.id) }],
   ['POST', '/api/profil/corriger', 'adulte', (c, d) => { c.r.faire('UPDATE identifiants SET corriger = ? WHERE personne_id = ?', d.corps.valeur === true ? 1 : 0, d.moi.id); c.rafraichir([d.moi.id]) }],
   ['POST', '/api/mot-de-passe', 'adulte', async (c, d) => {
     const n = verifierForce(d.corps.nouveau); await confirmerMdp(c, d)
@@ -115,6 +115,7 @@ export const compte: Route[] = [
   }],
   ['POST', '/api/appareil/ouvrir', 'appareil', async (c, d) => {
     if (d.moi.etat !== 'actif') refuser(423, 'Ton compte est en pause. Parles-en avec tes parents.')
+    if (c.r.enPause(d.moi.id)) refuser(423, "C'est la pause. Reviens un peu plus tard.")
     const e = c.r.un<{ images: string; code_parent: string }>('SELECT images, code_parent FROM enfants WHERE personne_id = ?', d.moi.id)!
     if (d.corps.code !== undefined) await essayer(c, d, 'cp:' + d.moi.id, 5, 5 * MIN, String(d.corps.code).slice(0, 40), e.code_parent, 'le code parent')
     else await essayer(c, d, 'im:' + d.moi.id, 5, MIN, lireImages(d.corps.images), e.images, 'les images')

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { HEURE, JOUR, MIN, Refus, id, introuvable, json, maintenant, refuser, type Corps, type Env } from './outils.ts'
+import { HEURE, JOUR, MIN, Refus, id, introuvable, jourParis, json, maintenant, prochainMatin, refuser, type Corps, type Env } from './outils.ts'
 import { INACTIVITE } from '../partage/session.ts'
 import { empreinte, jeton, lireTemoin, temoin } from './securite.ts'
 import { pousser, type Abonnement, type Notif } from './push.ts'
@@ -58,6 +58,7 @@ export class Coeur extends DurableObject<Env> {
       if (!ok) refuser(appareil || (session && !ouvert) ? 423 : 401, appareil || (session && !ouvert) ? "L'appli est verrouillée." : "Il faut d'abord se connecter.")
       const moi = session ? this.r.personne(session.personne_id)! : (undefined as unknown as Personne)
       if (moi?.etat === 'pause' && (acces === 'enfant' || acces === 'connecte')) refuser(423, 'Ton compte est en pause.')
+      if (moi?.genre === 'enfant' && (acces === 'enfant' || acces === 'connecte') && this.compter(moi.id)) refuser(423, "C'est la pause.")
       let corps: Corps = {}
       if (req.method !== 'GET' && !/^multipart\/form-data/.test(req.headers.get('content-type') ?? '')) {
         if (Number(req.headers.get('content-length') ?? 0) > 64_000) refuser(413, 'Trop long.')
@@ -129,7 +130,7 @@ export class Coeur extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client })
   }
   webSocketMessage(w: WebSocket, m: string | ArrayBuffer) {
-    if (m === 'ping') w.send('pong')
+    if (m === 'ping') { w.send('pong'); const [qui] = this.ctx.getTags(w); if (this.r.personne(qui)?.genre === 'enfant') this.compter(qui) }
     if (m === 'la') for (const t of this.ctx.getTags(w)) this.attentes.get(t)?.forEach((f) => f(true))
     const e = typeof m === 'string' && /^ecrit:([\w-]{36})$/.exec(m)
     if (e) try { this.ecrit(w, e[1]) } catch { /* pas le droit, ou trop souvent : on ne dit rien */ }
@@ -147,12 +148,14 @@ export class Coeur extends DurableObject<Env> {
   fermerDirect(sid: string) { for (const w of this.ctx.getWebSockets('s:' + sid)) w.close(4001, 'verrouillé') }
   rafraichir(qui: Iterable<string>, conv = '') { for (const p of new Set(qui)) for (const w of this.ctx.getWebSockets(p)) try { w.send(JSON.stringify({ t: 'nouveau', conv })) } catch { /* parti */ } }
   notifier(qui: Iterable<string>, n: Notif) {
-    for (const p of new Set(qui))
+    for (const p of new Set(qui)) {
+      if (this.r.enPause(p)) continue // temps d'écran fini : l'appareil ne sonne pas pendant la pause
       for (const a of this.r.tous<Abonnement & { sid: string }>('SELECT point, p256dh, auth, sid FROM abonnements WHERE personne_id = ?', p))
         this.ctx.waitUntil((async () => {
           if (await this.regarde(a.sid)) return // l'appli est ouverte sous ses yeux, sur CET appareil
           if (!(await pousser(this.env, a, { ...n, nb: this.r.totalNonLus(p) }))) this.r.faire('DELETE FROM abonnements WHERE point = ?', a.point)
         })())
+    }
   }
   /** Une connexion ouverte ne prouve rien (téléphone en veille, réseau coupé) : on demande à l'appareil s'il est là, et sans réponse on envoie la notification. */
   private regarde(sid: string): Promise<boolean> {
@@ -164,6 +167,25 @@ export class Coeur extends DurableObject<Env> {
       const t = setTimeout(() => f(false), 2500); s.add(f)
       for (const w of l) try { w.send('{"t":"la"}') } catch { /* parti */ }
     })
+  }
+
+  /** Temps d'écran de l'enfant, compté ici tant que l'appli est ouverte sous ses yeux (un signe de vie toutes les 25 s).
+      Rend l'heure de reprise si c'est fini. Le compte repart après la pause, le lendemain, ou après une absence aussi longue que la pause. */
+  compter(enfant: string): number {
+    const l = this.r.ecran(enfant), t = maintenant()
+    if (!l?.limite) return 0
+    if (l.jusqua > t) return l.jusqua
+    const ecart = t - l.dernier, neuf = l.jusqua > 0 || jourParis(t) !== jourParis(l.dernier) || (l.pause > 0 && ecart >= l.pause * MIN)
+    const utilise = neuf ? 0 : l.utilise + (ecart <= 45_000 ? ecart : 0), reste = l.limite * MIN - utilise, fini = reste <= 0
+    const jusqua = !fini ? 0 : l.pause ? Math.ceil((t + l.pause * MIN) / MIN) * MIN : prochainMatin(t), bientot = !fini && reste <= 5 * MIN && (neuf || !l.averti)
+    this.r.faire('UPDATE ecran SET utilise = ?, dernier = ?, jusqua = ?, averti = ? WHERE enfant_id = ?', utilise, t, jusqua, bientot || (!neuf && l.averti) ? 1 : 0, enfant)
+    if (bientot) for (const w of this.ctx.getWebSockets(enfant)) try { w.send(JSON.stringify({ t: 'temps', minutes: Math.ceil(reste / MIN) })) } catch { /* parti */ }
+    if (fini) {
+      this.r.faire('UPDATE sessions SET ouvert_jusqua = 0 WHERE personne_id = ?', enfant)
+      for (const w of this.ctx.getWebSockets(enfant)) w.close(4001, 'pause')
+      this.rafraichir(this.r.responsables(enfant))
+    }
+    return jusqua
   }
 
   /** Chaque jour : on jette ce qui a expiré. */

@@ -4,7 +4,7 @@ import { Visage } from './dessins.tsx'
 import { Installer } from './Installer.tsx'
 import { Notifications } from './Notifications.tsx'
 import type { P } from './Parent.tsx'
-import { Champ, ChoixVisage, Feuille, Formulaire, Interrupteur, annoncer, erreur } from './ui.tsx'
+import { Champ, ChoixVisage, Feuille, Formulaire, Interrupteur, ModeSombre, annoncer, erreur } from './ui.tsx'
 
 /** L'onglet Profil d'un adulte. */
 export function Compte({ etat, ...c }: P) {
@@ -15,7 +15,7 @@ export function Compte({ etat, ...c }: P) {
   return (
     <>
       <section className="sec"><h3>Mon profil</h3><div className="ligne-profil"><Visage n={etat.moi.avatar} taille="g" /><div><b>{etat.moi.prenom}</b><p className="note">{etat.moi.email}</p></div></div><button className="btn pl" onClick={() => setF('profil')}>Prénom et visage</button></section>
-      <section className="sec"><h3>Cet appareil</h3><Notifications /><div className="colonne"><Installer /><button className="btn pl" onClick={() => location.reload()}>Actualiser Papotine</button></div></section>
+      <section className="sec"><h3>Cet appareil</h3><ModeSombre /><Notifications /><div className="colonne"><Installer /><button className="btn pl" onClick={() => location.reload()}>Actualiser Papotine</button></div></section>
       <section className="sec"><h3>Écrire à un enfant</h3><Interrupteur titre="Corriger mes fautes avant l'envoi" aide={etat.ia ? "Pour qu'il n'apprenne pas une erreur, ton message est relu par une IA hébergée par Cloudflare, sans ton nom. Tu choisis ensuite quelle version envoyer." : 'Pas disponible sur ce serveur.'} valeur={etat.ia && etat.moi.corriger} bloque={!etat.ia} changer={(v) => poster('/profil/corriger', { valeur: v }).then(c.rafraichir).catch(erreur)} /></section>
       <section className="sec"><h3>Sécurité</h3><div className="colonne"><button className="btn pl" onClick={() => setF('mdp')}>Changer mon mot de passe</button>
         <button className="btn pl" onClick={() => poster('/deconnexion-partout').then(() => annoncer('Tes autres appareils sont déconnectés.')).catch(erreur)}>Déconnecter mes autres appareils</button></div></section>

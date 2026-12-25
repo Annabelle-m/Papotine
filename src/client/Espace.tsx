@@ -4,6 +4,7 @@ import { INACTIVITE } from '../partage/session.ts'
 import { lire, nomConv, poster, quoi, type Etat, type EtatAdulte, type EtatEnfant } from './api.ts'
 import { Icone, Visage } from './dessins.tsx'
 import { Enfant } from './Enfant.tsx'
+import { annoncer } from './ui.tsx'
 import { Parent } from './Parent.tsx'
 import { pastille, reprendreNotif } from './notifications.ts'
 
@@ -62,7 +63,7 @@ export function Espace({ role, recharger }: { role: 'adulte' | 'enfant'; recharg
       if (fini || document.hidden || ws) return
       const w = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/direct`))
       w.onopen = () => { essais = 0; direct.current = w; rafraichir(); setSignal((s) => s + 1) }
-      w.onmessage = (e) => { if (e.data === '{"t":"la"}') { if (!document.hidden) w.send('la') } else if (e.data !== 'pong') { const d = JSON.parse(e.data) as { t: string; conv: string; qui: string }; if (d.t === 'ecrit') return signaler(d.conv, d.qui); dit.current = 0; setEcrivent((l) => l.filter((x) => x.conv !== d.conv)); rafraichir(); setSignal((s) => s + 1) } }
+      w.onmessage = (e) => { if (e.data === '{"t":"la"}') { if (!document.hidden) w.send('la') } else if (e.data !== 'pong') { const d = JSON.parse(e.data) as { t: string; conv: string; qui: string; minutes: number }; if (d.t === 'ecrit') return signaler(d.conv, d.qui); if (d.t === 'temps') return annoncer(`Encore ${d.minutes} minutes, puis c'est la pause.`); dit.current = 0; setEcrivent((l) => l.filter((x) => x.conv !== d.conv)); rafraichir(); setSignal((s) => s + 1) } }
       w.onclose = (e) => { if (ws === w) ws = null; if (fini) return; if (e.code === 4001) { recharger(); return } clearTimeout(minuterie); minuterie = window.setTimeout(ouvrir, Math.min(30_000, 1000 * 2 ** essais++)) }
     }
     // Appli cachée : on coupe le direct, les notifications push prennent le relais

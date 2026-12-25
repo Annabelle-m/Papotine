@@ -14,13 +14,13 @@ export async function appel<T = { ok: true }>(methode: string, chemin: string, c
 export const lire = <T,>(c: string) => appel<T>('GET', c)
 export const poster = <T = { ok: true }>(c: string, b: unknown = {}) => appel<T>('POST', c, b)
 
-export type Moi = { role: 'visiteur'; installe: boolean } | { role: 'adulte'; ouvert: boolean; prenom: string; avatar: number } | { role: 'enfant'; ouvert: boolean; pause: boolean; prenom: string; avatar: number }
+export type Moi = { role: 'visiteur'; installe: boolean } | { role: 'adulte'; ouvert: boolean; prenom: string; avatar: number } | { role: 'enfant'; ouvert: boolean; reste: number; pause: boolean; prenom: string; avatar: number }
 export type Media = { id: string; genre: 'photo' | 'video' }
 export type Msg = { id: number; conv: string; auteur: string; texte: string; etat: 'ok' | 'attente' | 'refuse'; cree: number; media: Media | null; nonRemis: boolean; aDecider: boolean; pour: string[]; attendParent: boolean; modifie: boolean; supprime: number | null; versions: { texte: string; cree: number }[] }
 export type Conv = { id: string; type: 'prive' | 'groupe'; nom: string; cree: number; membres: string[]; dedans: boolean; nonLus: number; dernier: Msg | null; peutEcrire: boolean }
 export type Aides = { lire: boolean; ecrire: boolean; proposer: boolean; corriger: boolean; ia: boolean }
 export type Contact = { id: string; prenom: string; avatar: number; genre: 'adulte' | 'enfant'; etat: 'ok' | 'attente' | 'bloque'; email?: string; parents?: string; accordAutre: boolean }
-export type Fiche = { id: string; prenom: string; avatar: number; etat: 'actif' | 'pause'; aides: Aides; principal: boolean; contacts: Contact[]; parents: { id: string; prenom: string; avatar: number; etat: 'ok' | 'attente'; principal: boolean; email: string }[]; appareils: { sid: string; libelle: string; vu: number }[]; mots: { bannis: string[]; alertes: string[] } }
+export type Fiche = { id: string; prenom: string; avatar: number; etat: 'actif' | 'pause'; aides: Aides; principal: boolean; contacts: Contact[]; parents: { id: string; prenom: string; avatar: number; etat: 'ok' | 'attente'; principal: boolean; email: string }[]; ecran: { limite: number; pause: number; utilise: number; jusqua: number }; appareils: { sid: string; libelle: string; vu: number }[]; mots: { bannis: string[]; alertes: string[] } }
 export type Alerte = { id: string; enfant: string; genre: 'banni' | 'alerte' | 'acces'; auteur: string | null; conv: string | null; texte: string; mots: string[]; cree: number; lu: boolean }
 type Base = { conversations: Conv[]; joignables: string[]; personnes: Record<string, { prenom: string; avatar: number; genre: 'adulte' | 'enfant' }> }
 export type EtatEnfant = Base & { moi: { id: string; prenom: string; pseudo: string; avatar: number; genre: 'enfant' }; aides: Aides }

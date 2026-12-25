@@ -7,6 +7,7 @@ import './style.css'
 import { App } from './App.tsx'
 import { preparerInstallation } from './Installer.tsx'
 import { surveillerMaj } from './maj.ts'
+import { appliquerTheme } from './theme.ts'
 import { enregistrerSW } from './notifications.ts'
 
 // Clavier ouvert sur iPhone et iPad : l'appli se réduit à la partie visible, la zone d'écriture reste à l'écran
@@ -25,4 +26,5 @@ if (vv) {
 preparerInstallation()
 enregistrerSW()
 surveillerMaj()
+appliquerTheme()
 createRoot(document.getElementById('racine')!).render(<StrictMode><App /></StrictMode>)

@@ -133,3 +133,23 @@ test("un parent retire n'importe quel message des discussions de son enfant", as
   const mamieId = (await mamie.get('/api/etat')).moi.id, d = ok(await lou.post('/api/conversations', { membres: [mamieId] })).id, lire = async (n) => (await n.get(`/api/conversations/${d}/messages`)).messages
   for (const n of [mamie, lou]) { const m = ok(await n.post(`/api/conversations/${d}/messages`, { texte: 'à retirer' })); ok(await maman.f('DELETE', `/api/messages/${m.id}`)); for (const x of [lou, mamie]) assert.equal((await lire(x)).find((y) => y.id === m.id).texte, ''); assert.equal((await lire(maman)).find((y) => y.id === m.id).texte, 'à retirer'); assert.equal((await maman.f('DELETE', `/api/messages/${m.id}`)).statut, 404) }
 })
+
+test("temps d'écran : à la fin l'appli se ferme, et rien ne la rouvre avant l'heure sauf un parent", async () => {
+  const e = `/api/enfants/${louId}/ecran`, regler = (n, limite, pause) => n.f('PUT', e, { limite, pause }), ouvrir = () => lou.post('/api/appareil/ouvrir', { images: [0, 1, 2] }), fiche = async () => (await maman.get('/api/etat')).enfants[0].ecran
+  assert.equal((await regler(mamie, 30, 60)).statut, 404); assert.equal((await regler(lou, 0, 0)).statut, 423); assert.equal((await regler(maman, 31, 60)).statut, 400); ok(await regler(maman, 30, 60)); ok(await lou.get('/api/etat'))
+  await maman.get('/api/temps-fini'); assert.equal((await lou.get('/api/etat')).statut, 423); const m = await lou.get('/api/moi'); assert.equal(m.ouvert, false); assert.ok(m.reste > 59 * 60_000 && m.reste <= 61 * 60_000)
+  assert.equal((await ouvrir()).statut, 423); assert.equal((await lou.post('/api/appareil/ouvrir', { code: 'maman-2026' })).statut, 423, 'le code parent non plus'); assert.equal((await mamie.post(e + '/plus')).statut, 404); assert.ok((await fiche()).jusqua)
+  ok(await maman.post(e + '/plus')); ok(await ouvrir()); ok(await lou.get('/api/etat')); assert.deepEqual([(await fiche()).utilise, (await fiche()).jusqua], [15, 0])
+  await maman.get('/api/temps-fini'); await lou.get('/api/etat'); await maman.get('/api/pause-finie'); ok(await ouvrir()); ok(await lou.get('/api/etat')); assert.equal((await fiche()).utilise, 0, 'le compte repart')
+  ok(await regler(maman, 15, 0)); await maman.get('/api/temps-fini'); await lou.get('/api/etat'); const fin = new Date(Math.round((Date.now() + (await lou.get('/api/moi')).reste) / 60_000) * 60_000); assert.equal(fin.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }), '07:00')
+  ok(await regler(maman, 0, 60)); assert.equal((await lou.get('/api/moi')).reste, 0); ok(await ouvrir()); ok(await lou.get('/api/etat'))
+})
+
+test('un parent change le statut d\'un adulte : proche, parent, et retour', async () => {
+  const moi = (await mamie.get('/api/etat')).moi.id, mamanId = (await maman.get('/api/etat')).moi.id, changer = (n, x, etat) => n.post(`/api/enfants/${louId}/parents/${x}`, { etat })
+  assert.equal((await changer(mamie, moi, 'parent')).statut, 404, 'personne ne se nomme parent'); assert.equal((await changer(lou, moi, 'parent')).statut, 423); assert.equal((await changer(maman, crypto.randomUUID(), 'parent')).statut, 404)
+  ok(await changer(maman, moi, 'parent')); let e = (await mamie.get('/api/etat')).enfants; assert.deepEqual([e.length, e[0].id, e[0].principal], [1, louId, false]); assert.equal((await maman.get('/api/etat')).enfants[0].contacts.some((k) => k.id === moi), false)
+  assert.equal((await changer(mamie, mamanId, 'proche')).statut, 404, 'le parent principal ne peut pas être retiré'); assert.equal((await changer(mamie, moi, 'proche')).statut, 400)
+  ok(await changer(maman, moi, 'proche')); assert.equal((await mamie.get('/api/etat')).enfants.length, 0); assert.equal((await maman.get('/api/etat')).enfants[0].contacts.find((k) => k.id === moi).etat, 'ok'); assert.equal((await changer(maman, mamanId, 'proche')).statut, 400)
+  ok(await maman.post(`/api/enfants/${louId}/contacts/${moi}`, { etat: 'bloque' })); assert.equal((await changer(maman, moi, 'parent')).statut, 404, 'pas une personne bloquée')
+})
