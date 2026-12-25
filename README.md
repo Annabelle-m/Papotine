@@ -66,13 +66,12 @@ The 21 tests run against the real server with a fresh database. They cover the m
 ## Deployment
 
 ```bash
-npx wrangler login
-npm run cles -- .prod.vars
-npx wrangler secret bulk .prod.vars
-npm run deploy
+npm run en-ligne
 ```
 
-Before uploading the secrets, set a real email address in `VAPID_CONTACT`. Store `.prod.vars` in a password manager, then delete it from your disk. Without the `POIVRE` value, no password will work anymore.
+This logs in to Cloudflare, creates the production secrets, builds and deploys. It prints the setup code for the first parent account. Run it again to publish updates: existing secrets are kept.
+
+Store `.prod.vars` in a password manager, then delete it from your disk. Without the `POIVRE` value, no password will work anymore.
 
 ## Project structure
 
