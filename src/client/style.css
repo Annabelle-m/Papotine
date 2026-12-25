@@ -110,3 +110,11 @@ mark .mt,.corr mark{line-height:2.2}
   .aide{max-height:104px}.loupe{grid-template-columns:auto 1fr;align-items:center;padding-block:4px}.loupe .mt{font-size:28px}.enfant .lire .tx{font-size:22px;line-height:1.8}.cp{padding-block:4px}
   .seuil .carte{max-width:640px;padding:16px;gap:10px}.images{grid-template-columns:repeat(6,1fr)}.images button{aspect-ratio:auto;height:66px}.seuil .av.g{display:none}.cases span{width:48px;height:48px;font-size:28px;border-radius:14px}
 }
+
+/* Clavier ouvert sur une tablette couchée ou un téléphone : toute la place va au message qu'on écrit */
+.clavier .volet.cote,.clavier .nav{display:none}
+.clavier .hd{min-height:44px;padding-block:0}.clavier .hd .av{width:32px;height:32px}.clavier .hd small{display:none}
+.clavier .cp{padding:6px 8px}.clavier .enfant .cp textarea{min-height:58px;font-size:27px;line-height:36px;padding:10px 18px;border-radius:26px}.clavier .enfant .cp .go{width:56px;height:56px}
+.clavier .aide{flex:0 1 auto;min-height:0;overflow:auto;max-height:none;padding-block:4px 8px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px}.clavier .aide .lec{font-size:30px;line-height:1.6;padding-bottom:9px}
+.clavier .fd{padding-block:6px;min-height:0}.clavier .loupe{grid-template-columns:auto 1fr;align-items:center;padding-block:4px}
+@media(min-width:740px){.clavier .volet>.hd{display:none}.clavier .ms{max-width:90%}}
