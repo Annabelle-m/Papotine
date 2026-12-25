@@ -23,7 +23,10 @@ With every aid turned off, Papotine is a regular messaging app.
 - Get their own spelling checked before a child reads the message
 - Approve or refuse each photo and video a child wants to send, and each one sent to them
 - Read their child's conversations, including edited and deleted messages, and write in them
-- Choose masked words (shown as `***`) and alert words: a message containing one is held until a parent approves it
+- Choose masked words (shown as `***`) and alert words: a message containing one, sent or received by the child, is held until a parent approves it
+- Catch words split across several messages ("ad" then "dress")
+- Limit how many messages can be sent in a row without a reply
+- See a history of what was shown or refused, and by which parent
 - Link the child's devices, and remove them remotely
 - Set a screen time limit, followed by a break: the child sees when they can come back
 - Pause or delete a child's account
@@ -64,7 +67,7 @@ The interface is in French. Locally, AI suggestions are replaced by a small buil
 npm test
 ```
 
-The 36 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
+The 43 tests run against the real server with a fresh database. They cover the main features and try to bypass the rules: repeated guesses, access to another family's data, reused invitations, requests from other sites and disguised files.
 
 ## Deployment
 
@@ -101,7 +104,7 @@ The code is written in French. Start with `coeur.ts`, then `regles.ts`.
 - **Contacts stay under parental control.** Children cannot add or accept anyone. Two children can only chat if both families agree.
 - **Linked devices only.** The three pictures work only on a device linked by a parent. Repeated mistakes trigger a growing delay and an alert.
 - **Automatic lock.** After 30 minutes without activity, or on sign-out, the app asks for the password or the pictures again. Notifications keep arriving, without any message text.
-- **Media.** Recipients see a child's photo or video only after approval, and a child sees one only after their own parent approves it (a parent's own photos arrive directly). Refused files are deleted, and GPS data is removed.
+- **Media.** Recipients see a child's photo or video only after approval, and a child sees one only after their own parent approves it (between a child and their own parents, everything goes straight through). Refused files are deleted, and GPS data is removed.
 - **Masked words.** The server masks them before delivery, and again when a message is edited.
 - **Deleted messages** disappear for everyone except the parents of the children in the conversation, who can also see earlier versions of edited messages. The app says so in each conversation.
 - **Notifications** never contain message text.

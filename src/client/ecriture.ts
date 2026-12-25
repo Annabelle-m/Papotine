@@ -1,6 +1,7 @@
 // Idées de mots pendant l'écriture : le dictionnaire de CP d'abord, l'IA ensuite si un parent l'a activée.
 import Lecture from '../partage/lecture.js'
 import { MOTS_CP } from '../partage/dictionnaire.ts'
+import { sansFautes } from '../partage/fautes.ts'
 import { plat } from '../partage/mots.ts'
 import { poster } from './api.ts'
 
@@ -37,8 +38,10 @@ const memoire = new Map<string, { phrase: string; mots: Idee[] }>(); let pause =
 const net = (t: string) => t.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim()
 /** Relit le message d'un adulte. Rend null s'il n'y a rien à corriger, et abandonne si l'IA tarde trop. */
 export async function relireAdulte(t: string): Promise<string | null> {
-  const r = await Promise.race([corrigerIA(t), new Promise<never>((_, ko) => setTimeout(() => ko(new Error('lent')), 9000))])
-  return net(r.phrase) === net(t) ? null : r.phrase
+  let phrase = t
+  try { phrase = (await Promise.race([corrigerIA(t), new Promise<never>((_, ko) => setTimeout(() => ko(new Error('lent')), 9000))])).phrase } catch (e) { if (net(sansFautes(t)) === net(t)) throw e }
+  phrase = sansFautes(phrase) // ce que l'IA aurait laissé passer
+  return net(phrase) === net(t) ? null : phrase
 }
 export async function corrigerIA(t: string) {
   if (memoire.has(t)) return memoire.get(t)!

@@ -12,10 +12,11 @@ const suiveurs = (c: Coeur, conv: string) => { const m = c.r.membres(conv); retu
 const listeIds = (v: unknown): string[] => (Array.isArray(v) && v.length <= 20 && v.every((x) => typeof x === 'string') ? v as string[] : refuser(400, 'Liste de personnes illisible.'))
 const nomGroupe = (c: Coeur, v: unknown, m: string[]) => { const t = typeof v === 'string' ? v.trim().slice(0, 40) : ''; return masquer(t, m.flatMap((e) => c.r.liste(e, 'bannis'))) || 'Notre groupe' }
 
+const pasTropALaSuite = (c: Coeur, moi: string, conv: string) => { if (c.r.attendreReponse(moi, conv)) refuser(403, "Attends une réponse avant d'écrire encore.") }
 function convPourEcrire(c: Coeur, d: Demande): Conv {
   const conv = c.r.exigerConv(d.moi.id, d.p.id)
   if (!peutEcrire(c, d.moi, conv)) refuser(403, 'Cette discussion est en pause.')
-  c.debit('msg:' + d.moi.id, 40)
+  pasTropALaSuite(c, d.moi.id, conv.id); c.debit('msg:' + d.moi.id, 40)
   return conv
 }
 
@@ -30,17 +31,38 @@ function monMessage(c: Coeur, d: Demande): { m: Message; conv: Conv } {
 /** Le seul endroit où un message entre dans la base. */
 function deposer(c: Coeur, d: Demande, conv: Conv, txt: string, media: string | null) {
   const { r } = c, moi = d.moi
-  const attente = media !== null && moi.genre === 'enfant' // photo d'un enfant : un parent décide d'abord
+  const attente = moi.genre === 'enfant' && ((media !== null && !r.entreParents(moi.id, conv.id)) || r.envoiARetenir(moi.id, conv.id, txt)) // photo ou mot d'alerte : un parent décide d'abord
   const exclus = r.exclusDe(moi.id, conv.id)
-  const m = r.un<Message>('INSERT INTO messages (conv_id, auteur, texte, masque, media_id, etat, exclus, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', conv.id, moi.id, txt, r.masque(conv.id, txt), media, attente ? 'attente' : 'ok', JSON.stringify(exclus), maintenant())!
-  if (attente) {
-    const p = r.responsables(moi.id), al = r.alerter(m, [moi.id])
-    c.rafraichir([moi.id, ...p, ...al], conv.id)
-    c.notifier(p, { titre: `${moi.prenom} veut envoyer ${genreMedia(c, media) === 'video' ? 'une vidéo' : 'une photo'}`, texte: 'Appuie pour la voir et décider.', vers: '#alertes', genre: 'demande' })
-  } else { r.faire('UPDATE membres SET lu = ? WHERE conv_id = ? AND personne_id = ?', m.id, conv.id, moi.id); diffuser(c, m, r.enfantsDe(conv.id).filter((e) => !exclus.includes(e))) }
+  let m = r.un<Message>('INSERT INTO messages (conv_id, auteur, texte, masque, media_id, etat, exclus, cree) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *', conv.id, moi.id, txt, r.masque(conv.id, txt), media, attente ? 'attente' : 'ok', JSON.stringify(exclus), maintenant())!
+  if (attente) retenirEnvoi(c, m)
+  else if (relierEnvoi(c, m = recollerBannis(c, m), moi.id)) m = relire(c, m)
+  else { r.faire('UPDATE membres SET lu = ? WHERE conv_id = ? AND personne_id = ?', m.id, conv.id, moi.id); diffuser(c, m, r.enfantsDe(conv.id).filter((e) => !exclus.includes(e))) }
   return vueMessage(c, m, moi)
 }
+const relire = (c: Coeur, m: Message) => c.r.un<Message>('SELECT * FROM messages WHERE id = ?', m.id)!
+/** « m », « e », « r »… : si ce message complète un mot banni, tous les morceaux sont masqués et les parents prévenus. */
+function recollerBannis(c: Coeur, m: Message): Message {
+  const p = c.r.masquerMorceaux(m)
+  c.notifier(p, { titre: 'Mot repéré', texte: `Un mot découpé sur plusieurs messages est apparu dans une discussion avec ${c.r.personne(m.auteur)!.prenom}.`, vers: '#alertes', genre: 'alerte' })
+  return relire(c, m)
+}
+/** Un enfant complète un mot d'alerte en plusieurs messages : tous attendent son parent, même ceux déjà partis. */
+function relierEnvoi(c: Coeur, m: Message, moi: string): boolean {
+  if (c.r.personne(moi)?.genre !== 'enfant' || c.r.entreParents(moi, m.conv_id)) return false
+  const l = c.r.lierMorceaux(m, moi)
+  if (!l.length) return false
+  l.forEach((x) => c.r.faire("UPDATE messages SET etat = 'attente' WHERE id = ?", x.id))
+  retenirEnvoi(c, relire(c, m)); c.rafraichir(suiveurs(c, m.conv_id), m.conv_id)
+  return true
+}
 const genreMedia = (c: Coeur, m: string | null) => (m ? c.r.un<{ genre: string }>('SELECT genre FROM medias WHERE id = ?', m)?.genre : undefined)
+
+/** Le message d'un enfant attend : lui et ses parents seulement le savent. */
+function retenirEnvoi(c: Coeur, m: Message) {
+  const p = c.r.responsables(m.auteur), prenom = c.r.personne(m.auteur)!.prenom
+  c.r.alerter(m, [m.auteur], [m.auteur]); c.rafraichir([m.auteur, ...p], m.conv_id)
+  c.notifier(p, { titre: `${prenom} veut envoyer ${!m.media_id ? 'un message' : genreMedia(c, m.media_id) === 'video' ? 'une vidéo' : 'une photo'}`, texte: m.media_id ? 'Appuie pour la voir et décider.' : 'Il contient un mot surveillé. Appuie pour lire et décider.', vers: '#alertes', genre: 'demande' })
+}
 
 /** Mots surveillés : alertes aux parents, puis tous ceux qui suivent la discussion se mettent à jour. */
 function prevenirParents(c: Coeur, m: Message, enfants: string[], dejaPrevenus: string[] = [], aValider: string[] = []) {
@@ -69,13 +91,16 @@ function diffuser(c: Coeur, m: Message, enfants: string[], dejaVuePar?: string) 
 function deciderRecue(c: Coeur, d: Demande, m: Message) {
   const { r } = c, pour = r.attendAccord(m.id).filter((e) => r.estResponsable(d.moi.id, e))
   if (!pour.length) return introuvable()
-  const oui = d.corps.oui === true, video = genreMedia(c, m.media_id) === 'video'
+  const oui = d.corps.oui === true, video = genreMedia(c, m.media_id) === 'video', quoi = !m.media_id ? 'message' : video ? 'vidéo' : 'photo'
   c.ensemble(() => {
+    const l = r.morceaux(m), detail = r.detailMorceaux(m) || null
     for (const e of pour) {
-      if (!oui) { r.faire("UPDATE accords SET etat = 'non' WHERE message_id = ? AND enfant_id = ?", m.id, e); continue }
-      r.faire('DELETE FROM accords WHERE message_id = ? AND enfant_id = ?', m.id, e)
-      r.faire('UPDATE membres SET lu = MIN(lu, ?) WHERE conv_id = ? AND personne_id = ?', m.id - 1, m.conv_id, e) // elle compte comme non lue
+      r.noterDecision(m.id, e, d.moi, oui, quoi, detail)
+      if (!oui) { l.forEach((x) => r.faire("UPDATE accords SET etat = 'non' WHERE message_id = ? AND enfant_id = ?", x.id, e)); continue }
+      l.forEach((x) => r.faire('DELETE FROM accords WHERE message_id = ? AND enfant_id = ?', x.id, e))
+      r.faire('UPDATE membres SET lu = MIN(lu, ?) WHERE conv_id = ? AND personne_id = ?', l[0].id - 1, m.conv_id, e) // elle compte comme non lue
     }
+    if (m.lien && !r.attendAccord(m.id).length) r.delier(m.lien)
     // À deux, un refus efface la photo tout de suite. Dans un groupe, les autres la gardent.
     if (!oui && m.media_id && r.membres(m.conv_id).length === 2) { r.effacerMedia(m.media_id); r.faire("UPDATE messages SET etat = 'refuse' WHERE id = ?", m.id) }
   })
@@ -146,6 +171,7 @@ export const discussions: Route[] = [
     const media = preparerMedia(new Uint8Array(await fichier.arrayBuffer()))
     const conv = c.r.exigerConv(d.moi.id, d.p.id) // les droits ont pu changer pendant l'envoi
     if (!peutEcrire(c, d.moi, conv)) refuser(403, 'Cette discussion est en pause.')
+    pasTropALaSuite(c, d.moi.id, conv.id)
     return c.ensemble(() => {
       const m = id()
       c.r.faire('INSERT INTO medias (id, genre, mime, taille) VALUES (?, ?, ?, ?)', m, media.genre, media.mime, media.octets.length)
@@ -166,10 +192,17 @@ export const discussions: Route[] = [
     if (txt === m.texte || txt === m.masque) return vueMessage(c, m, d.moi)
     // Une personne bloquée depuis ne doit pas lire le nouveau texte
     const exclus = [...new Set([...(JSON.parse(m.exclus) as string[]), ...c.r.exclusDe(d.moi.id, conv.id)])]
-    const neuf = c.ensemble(() => {
+    let neuf = c.ensemble(() => {
       c.r.faire('INSERT INTO versions (message_id, texte, masque, cree) VALUES (?, ?, ?, ?)', m.id, m.texte, m.masque, m.modifie ?? m.cree)
       return c.r.un<Message>('UPDATE messages SET texte = ?, masque = ?, exclus = ?, modifie = ? WHERE id = ? RETURNING *', txt, c.r.masque(conv.id, txt), JSON.stringify(exclus), maintenant(), m.id)!
     })
+    neuf = recollerBannis(c, neuf)
+    // L'enfant ajoute un mot d'alerte à un message déjà parti : il attend, comme un nouveau
+    if (c.r.envoiARetenir(d.moi.id, conv.id, txt)) {
+      const attend = c.r.un<Message>("UPDATE messages SET etat = 'attente' WHERE id = ? RETURNING *", neuf.id)!
+      retenirEnvoi(c, attend); c.rafraichir(suiveurs(c, conv.id), conv.id); return vueMessage(c, attend, d.moi)
+    }
+    if (relierEnvoi(c, neuf, d.moi.id)) return vueMessage(c, relire(c, neuf), d.moi)
     // Un mot d'alerte ajouté après coup : le message se cache de nouveau, jusqu'à l'accord du parent
     const attend = c.r.demanderAccords(neuf, false)
     prevenirParents(c, neuf, c.r.enfantsDe(conv.id).filter((e) => !exclus.includes(e)), demander(c, neuf, attend, 'une photo'), attend)
@@ -180,27 +213,33 @@ export const discussions: Route[] = [
     const x = c.r.un<Message>('SELECT * FROM messages WHERE id = ? AND supprime IS NULL', Number(d.p.id) || 0)
     const parent = !!x && x.auteur !== d.moi.id && c.r.voit(d.moi.id, x.conv_id) && c.r.visible(x, d.moi.id) && c.r.historique(d.moi.id, x)
     const { m, conv } = parent ? { m: x, conv: c.r.exigerConv(d.moi.id, x.conv_id) } : monMessage(c, d)
-    c.r.faire('UPDATE messages SET supprime = ? WHERE id = ?', maintenant(), m.id)
+    c.ensemble(() => { c.r.faire('UPDATE messages SET supprime = ? WHERE id = ?', maintenant(), m.id); c.r.libererMorceaux(m) })
     c.rafraichir(suiveurs(c, conv.id), conv.id)
   }],
 
   ['POST', '/api/messages/:id/decision', 'adulte', (c, d) => {
-    const m = c.r.un<Message>("SELECT * FROM messages WHERE id = ? AND etat IN ('attente','ok') AND supprime IS NULL", Number(d.p.id) || 0)
+    let m = c.r.un<Message>("SELECT * FROM messages WHERE id = ? AND etat IN ('attente','ok') AND supprime IS NULL", Number(d.p.id) || 0)
+    if (m?.lien) m = c.r.un<Message>('SELECT * FROM messages WHERE id = ?', m.lien) // un mot découpé se décide d'un bloc
     if (m?.etat === 'ok') return deciderRecue(c, d, m)
     if (!m || !c.r.estResponsable(d.moi.id, m.auteur)) return introuvable()
-    const enfant = c.r.personne(m.auteur)!, quoi = genreMedia(c, m.media_id) === 'video' ? 'vidéo' : 'photo'
+    const enfant = c.r.personne(m.auteur)!, quoi = !m.media_id ? 'message' : genreMedia(c, m.media_id) === 'video' ? 'vidéo' : 'photo', ton = m.media_id ? 'Ta' : 'Ton', e = m.media_id ? 'e' : ''
+    c.r.noterDecision(m.id, m.auteur, d.moi, d.corps.oui === true, quoi, c.r.detailMorceaux(m) || null)
+    const l = c.r.morceaux(m), lien = m.lien
     if (d.corps.oui === true) {
       // Il part maintenant : nouvelle place en bas de la discussion, et contacts revérifiés
-      const n = Math.max(c.r.un<{ i: number }>('SELECT MAX(id) i FROM messages')!.i, c.r.un<{ s: number }>("SELECT seq s FROM sqlite_sequence WHERE name = 'messages'")?.s ?? 0) + 1
       const exclus = [...new Set([...(JSON.parse(m.exclus) as string[]), ...c.r.exclusDe(m.auteur, m.conv_id)])]
-      const parti = c.r.un<Message>("UPDATE messages SET id = ?, etat = 'ok', exclus = ?, cree = ? WHERE id = ? RETURNING *", n, JSON.stringify(exclus), maintenant(), m.id)!
-      c.r.faire("UPDATE sqlite_sequence SET seq = ? WHERE name = 'messages'", n)
-      diffuser(c, parti, c.r.enfantsDe(m.conv_id).filter((e) => e !== m.auteur && !exclus.includes(e)), d.moi.id)
+      const parti = c.ensemble(() => l.map((x) => {
+        const n = Math.max(c.r.un<{ i: number }>('SELECT MAX(id) i FROM messages')!.i, c.r.un<{ s: number }>("SELECT seq s FROM sqlite_sequence WHERE name = 'messages'")?.s ?? 0) + 1
+        const y = c.r.un<Message>("UPDATE messages SET id = ?, etat = 'ok', exclus = ?, cree = ?, lien = NULL, recolle = NULL WHERE id = ? RETURNING *", n, JSON.stringify(exclus), maintenant(), x.id)!
+        c.r.faire("UPDATE sqlite_sequence SET seq = ? WHERE name = 'messages'", n)
+        return y
+      }))
+      diffuser(c, parti[parti.length - 1], c.r.enfantsDe(m.conv_id).filter((e) => e !== m!.auteur && !exclus.includes(e)), d.moi.id)
     } else {
-      c.ensemble(() => { c.r.effacerMedia(m.media_id); c.r.faire("UPDATE messages SET etat = 'refuse' WHERE id = ?", m.id) }) // la photo refusée est effacée tout de suite
+      c.ensemble(() => { for (const x of l) { c.r.effacerMedia(x.media_id); c.r.faire("UPDATE messages SET etat = 'refuse' WHERE id = ?", x.id) } if (lien) c.r.delier(lien) }) // la photo refusée est effacée tout de suite
       c.rafraichir([m.auteur, ...c.r.responsables(m.auteur)], m.conv_id)
     }
-    c.notifier([m.auteur], { titre: d.corps.oui === true ? `Ta ${quoi} est partie !` : `Ta ${quoi} n'est pas partie`, texte: d.corps.oui === true ? 'Un parent a dit oui.' : 'Un parent a dit non.', vers: '#discussion-' + m.conv_id, genre: 'message' })
+    c.notifier([m.auteur], { titre: d.corps.oui === true ? `${ton} ${quoi} est parti${e} !` : `${ton} ${quoi} n'est pas parti${e}`, texte: `${d.moi.prenom} a dit ${d.corps.oui === true ? 'oui' : 'non'}.`, vers: '#discussion-' + m.conv_id, genre: 'message' })
     return { ok: true, prenom: enfant.prenom }
   }],
 

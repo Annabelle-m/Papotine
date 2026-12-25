@@ -45,3 +45,16 @@ export const ACCORDS = [
   // Temps d'écran. limite et pause en minutes (pause 0 : jusqu'au lendemain matin), le reste en millisecondes
   `CREATE TABLE ecran (enfant_id TEXT PRIMARY KEY REFERENCES personnes(id) ON DELETE CASCADE, limite INTEGER NOT NULL DEFAULT 0, pause INTEGER NOT NULL DEFAULT 0, utilise INTEGER NOT NULL DEFAULT 0, dernier INTEGER NOT NULL DEFAULT 0, jusqua INTEGER NOT NULL DEFAULT 0, averti INTEGER NOT NULL DEFAULT 0)`
 ]
+
+/** Qui a dit oui ou non, et quand. Le lien entre une alerte et son message évite de l'afficher deux fois. */
+export const DECISIONS = [
+  `CREATE TABLE decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE ON UPDATE CASCADE, enfant_id TEXT NOT NULL REFERENCES personnes(id) ON DELETE CASCADE, adulte_id TEXT NOT NULL, prenom TEXT NOT NULL, oui INTEGER NOT NULL, quoi TEXT NOT NULL, texte TEXT, cree INTEGER NOT NULL)`,
+  `CREATE INDEX decisions_enfant ON decisions (enfant_id, id)`,
+  `CREATE INDEX decisions_message ON decisions (message_id)`,
+  `ALTER TABLE alertes ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL ON UPDATE CASCADE`,
+  // Mot découpé : ses morceaux portent le même `lien` (l'id de celui qui le complète) tant qu'un parent n'a pas décidé
+  `ALTER TABLE messages ADD COLUMN lien INTEGER`,
+  `ALTER TABLE messages ADD COLUMN recolle TEXT`,
+  // Combien de messages à la suite sans réponse (0 : sans limite)
+  `ALTER TABLE enfants ADD COLUMN suite INTEGER NOT NULL DEFAULT 0`
+]
